@@ -1,0 +1,309 @@
+# FinGage + Rowboat Integration Plan
+
+## Product Direction
+
+FinGage is the product users see. Rowboat is the Electron engine behind it.
+
+Users should be able to manage business data, connect external services, ask for help, and receive predictive insights without leaving FinGage.
+
+```text
+FinGage renderer UI
+        |
+        v
+Typed preload API
+        |
+        v
+Rowboat Electron main process and core runtime
+        |
+        +-- chat and sessions
+        +-- connectors and MCP
+        +-- browser controller
+        +-- background jobs
+        +-- permissions
+        +-- knowledge graph
+
+FinGage domain and analytics data remains the source of truth for business records.
+```
+
+## Non-Negotiable Boundaries
+
+- FinGage remains the primary navigation and visual shell.
+- Rowboat capabilities are accessed through typed APIs and reusable panels.
+- Do not embed the apps with an iframe or run a second Electron renderer.
+- FinGage business data must become persistent before predictions are treated as reliable.
+- Numeric forecasts come from an analytics layer; the LLM explains and enriches them.
+- External connector data is supporting context until the user approves an import.
+- Tax features begin as estimates, organization, and filing preparation, not autonomous tax advice or filing.
+- Discord support must be verified against available Rowboat connectors; the current implementation may only provide a community/help link.
+
+## Task Sequence
+
+### 1. Lock Architecture and Boundaries
+
+**Goal:** Confirm the host/runtime split before moving code.
+
+**Deliverables:**
+
+- FinGage host component contract
+- List of Rowboat actions exposed to FinGage
+- Decision on which Rowboat surfaces are drawers, dialogs, or full panels
+- Data ownership and permission rules
+
+**Acceptance criteria:**
+
+- A written contract exists for support chat, integrations, browser, email, calendar, MCP, and background jobs.
+- No feature requires FinGage to import Rowboat internals directly.
+
+**Status:** In progress.
+
+### 2. Move FinGage into the Electron Renderer
+
+**Goal:** Run FinGage as the visible UI inside `apps/x` without creating a second renderer.
+
+**Work:**
+
+- Move the FinGage UI source into the renderer workspace.
+- Preserve screens, modals, mock data, and styling during migration.
+- Make the FinGage root component embeddable as the renderer's primary content.
+- Keep Rowboat's Electron bootstrap, IPC, and main-process lifecycle intact.
+- Remove or hide the old Rowboat home shell only after equivalent FinGage navigation exists.
+
+**Acceptance criteria:**
+
+- Electron opens directly to FinGage.
+- FinGage navigation works without the standalone root Vite app.
+- Existing Rowboat IPC and background runtime still initialize.
+- Renderer typecheck, lint, and build pass.
+
+**Depends on:** Task 1.
+
+### 3. Define the Typed Rowboat Preload API
+
+**Goal:** Give FinGage safe, stable access to Rowboat capabilities.
+
+**Initial API areas:**
+
+```ts
+interface RowboatApi {
+  support: {
+    open(): Promise<void>
+    send(message: string, context?: SupportContext): Promise<void>
+  }
+  integrations: {
+    open(): Promise<void>
+    openConnections(): Promise<void>
+    openMcp(): Promise<void>
+  }
+  browser: {
+    open(): Promise<void>
+    close(): Promise<void>
+  }
+  sources: {
+    openEmail(): Promise<void>
+    openCalendar(): Promise<void>
+  }
+  analytics: {
+    analyzeInventory(input: InventoryAnalysisInput): Promise<InventoryInsight>
+  }
+}
+```
+
+**Acceptance criteria:**
+
+- API types live in shared/preload contracts rather than ad hoc renderer calls.
+- Every operation has permission and error behavior defined.
+- No secrets or raw privileged IPC methods are exposed to FinGage.
+
+**Depends on:** Tasks 1 and 2.
+
+### 4. Persist FinGage Business Data
+
+**Goal:** Replace the current in-memory mock state with durable business records.
+
+**Initial entities:**
+
+- Business profile and tax identity
+- Products and inventory locations
+- Inventory movements
+- Sales and invoices
+- Purchases, expenses, and bills
+- Vendors and suppliers
+- Employees and payroll summaries
+- Tax periods and payments
+
+**Acceptance criteria:**
+
+- Data survives application restart.
+- Create, update, and delete operations have validation.
+- Records are scoped to the active business/user.
+- Existing FinGage screens read from the persistence layer rather than `INITIAL_*` constants.
+- Import/export and backup behavior is documented.
+
+**Depends on:** Task 2.
+
+### 5. Expose Rowboat Integrations Inside FinGage
+
+**Goal:** Let users connect and use external services without leaving FinGage.
+
+**First surfaces:**
+
+- Google/Gmail/Calendar/Drive
+- Slack
+- Microsoft/Outlook
+- Fireflies
+- MCP servers
+- Other connectors already supported by Rowboat
+
+**Work:**
+
+- Reuse Rowboat connection and permission flows behind FinGage panels.
+- Show connection state and last sync time in FinGage.
+- Define which external data can be imported into business records.
+- Keep unsupported providers clearly labeled instead of presenting fake integration controls.
+
+**Acceptance criteria:**
+
+- A user can connect and disconnect supported services from FinGage.
+- OAuth and secrets remain handled by Rowboat's existing secure flows.
+- Connector failures are visible and recoverable.
+
+**Depends on:** Tasks 3 and 4.
+
+### 6. Add the Contextual Support Assistant
+
+**Goal:** Make Rowboat chat available through a FinGage support button.
+
+**Work:**
+
+- Add a persistent support button to the FinGage shell.
+- Open the existing Rowboat session/chat runtime in a drawer or panel.
+- Attach current screen, selected record, date range, and relevant metrics as context.
+- Support approval flows for actions that change data or contact external services.
+
+**Acceptance criteria:**
+
+- The assistant can answer questions about the current FinGage view.
+- Conversation state is handled by Rowboat sessions.
+- The assistant cannot mutate business data without explicit approval.
+- Errors and unavailable integrations produce useful user-facing states.
+
+**Depends on:** Tasks 3 and 4.
+
+### 7. Add the Browser Controller Surface
+
+**Goal:** Make Rowboat's controlled browser available within the FinGage workflow.
+
+**Work:**
+
+- Open the existing Electron `WebContentsView` through the typed API.
+- Present it as a panel or controlled utility surface within FinGage.
+- Preserve authentication, tab state, bounds, and visibility behavior.
+- Pass browser results to the support agent only with user-visible context.
+
+**Acceptance criteria:**
+
+- Browser open, close, navigation, back, forward, reload, and tab operations work.
+- Browser state does not depend on an iframe.
+- FinGage layout remains usable when the browser is open.
+
+**Depends on:** Task 3.
+
+### 8. Build the Predictive Analytics Foundation
+
+**Goal:** Generate reliable, explainable business insights from FinGage data.
+
+**First insights:**
+
+- Low-stock and stockout-date detection
+- Sales velocity and most-sold items
+- Reorder-point recommendations
+- Seasonal demand signals
+- Unusual sales or expense changes
+- Invoice payment risk
+- Cash-flow projections
+
+**Work:**
+
+- Define analytics inputs and output schemas.
+- Start with deterministic calculations and transparent assumptions.
+- Add confidence, evidence, time horizon, and model version to each insight.
+- Store generated insights so users can review history.
+- Let Rowboat explain insights and enrich them with Slack, email, calendar, and browser context.
+
+**Acceptance criteria:**
+
+- Every prediction has evidence and a calculation period.
+- Forecasts are distinguishable from recorded facts.
+- Users can dismiss, approve, or act on recommendations.
+- Analytics can be tested with fixed fixtures and edge cases.
+
+**Depends on:** Task 4.
+
+### 9. Add Taxation Workflows Safely
+
+**Goal:** Provide useful tax organization and estimates without overstating certainty.
+
+**First capabilities:**
+
+- Tax profile and jurisdiction settings
+- Expense categorization
+- Sales-tax tracking
+- Estimated quarterly taxes
+- Payroll tax summaries
+- Filing deadlines
+- Missing receipts and uncategorized transactions
+- Accountant-ready exports
+
+**Work:**
+
+- Make jurisdiction and tax-year assumptions explicit.
+- Separate recorded values, estimates, and external tax rules.
+- Add review and approval before any filing or external submission.
+- Evaluate a tax rules/provider integration before implementing filing.
+
+**Acceptance criteria:**
+
+- Tax calculations show inputs, assumptions, and effective dates.
+- The UI clearly distinguishes estimates from official filings.
+- No tax submission occurs without explicit confirmation.
+- A user can export records for an accountant.
+
+**Depends on:** Tasks 4 and 8.
+
+### 10. Test, Package, and Document
+
+**Goal:** Make the integrated product repeatable for development and release.
+
+**Work:**
+
+- Add unit tests for analytics and domain validation.
+- Add renderer tests for support, integrations, and browser controls.
+- Add IPC contract tests and permission tests.
+- Run Electron development and packaging checks.
+- Document local services, environment variables, migrations, and recovery.
+- Keep the root standalone FinGage prototype only if it has a defined purpose; otherwise remove it after migration.
+
+**Acceptance criteria:**
+
+- Shared/core/preload/renderer builds pass.
+- Focused tests and the relevant CI workflows pass.
+- A fresh checkout can install and run the integrated app.
+- The plan is updated with completed tasks and known gaps.
+
+**Depends on:** Tasks 2 through 9.
+
+## Decision Log
+
+- **2026-08-29:** FinGage is the primary UI; Rowboat/Electron is the engine.
+- **2026-08-29:** Integration should use the existing Electron renderer and typed preload APIs, not an iframe or second renderer.
+- **2026-08-29:** FinGage business data is the source of truth; Rowboat connectors provide optional external context.
+- **2026-08-29:** Predictive calculations belong in an analytics layer; the Rowboat agent explains and orchestrates.
+- **2026-08-29:** Tax functionality begins with estimates, organization, and filing preparation.
+
+## Current Repository Notes
+
+- The standalone prototype is at the root `src/` directory.
+- The main Electron renderer is under `apps/x/apps/renderer`.
+- Rowboat browser control is implemented in the Electron main process under `apps/x/apps/main/src/browser`.
+- Existing chat and connector surfaces live in `apps/x/apps/renderer/src/components`.
+- The root Vite config was renamed to `fingage.vite.config.ts` so Harbor Vitest does not auto-discover it.
