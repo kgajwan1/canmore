@@ -45,6 +45,7 @@ FinGage domain and analytics data remains the source of truth for business recor
 **Deliverables:**
 
 - FinGage host component contract
+- [Integration contract](FINGAGE_ROWBOAT_INTEGRATION_CONTRACT.md)
 - List of Rowboat actions exposed to FinGage
 - Decision on which Rowboat surfaces are drawers, dialogs, or full panels
 - Data ownership and permission rules
@@ -54,7 +55,7 @@ FinGage domain and analytics data remains the source of truth for business recor
 - A written contract exists for support chat, integrations, browser, email, calendar, MCP, and background jobs.
 - No feature requires FinGage to import Rowboat internals directly.
 
-**Status:** In progress.
+**Status:** Complete.
 
 ### 2. Move FinGage into the Electron Renderer
 
