@@ -8,6 +8,15 @@ interface NewItemModalProps {
   onAddItem: (item: Omit<InventoryItem, 'id'>) => void;
 }
 
+const iconOptions: Array<{ id: InventoryItem['iconType']; label: string }> = [
+  { id: 'box', label: 'Box' },
+  { id: 'print', label: 'Printer' },
+  { id: 'coffee_maker', label: 'Coffee' },
+  { id: 'edit', label: 'Pens' },
+  { id: 'local_shipping', label: 'Shipping' },
+  { id: 'mouse', label: 'Tech' },
+];
+
 export const NewItemModal: React.FC<NewItemModalProps> = ({
   isOpen,
   onClose,
@@ -144,14 +153,7 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">Category Icon</label>
             <div className="flex gap-2">
-              {[
-                { id: 'box', label: 'Box' },
-                { id: 'print', label: 'Printer' },
-                { id: 'coffee_maker', label: 'Coffee' },
-                { id: 'edit', label: 'Pens' },
-                { id: 'local_shipping', label: 'Shipping' },
-                { id: 'mouse', label: 'Tech' },
-              ].map((opt) => (
+              {iconOptions.map((opt) => (
                 <button
                   type="button"
                   key={opt.id}
