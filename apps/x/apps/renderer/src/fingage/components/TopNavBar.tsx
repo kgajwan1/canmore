@@ -67,6 +67,9 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
     { id: 'reports', label: 'Reports' },
   ];
 
+  const activeTabLabel = [...navTabs, { id: 'profile' as TabType, label: 'Entity Profile' }]
+    .find((tab) => tab.id === activeTab)?.label ?? 'Overview';
+
   return (
     <header className="sticky top-0 z-40 w-full bg-white/85 backdrop-blur-md border-b border-slate-200 transition-all duration-200">
       <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
@@ -112,27 +115,14 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
           </div>
         </div>
 
-        {/* Center/Right: Nav Tabs & Controls */}
+        {/* Right: Current section and utility controls */}
         <div className="flex items-center gap-4 lg:gap-6">
-          <nav className="hidden md:flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-2xl border border-slate-200/60">
-            {navTabs.map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  id={`top-nav-tab-${tab.id}`}
-                  onClick={() => onTabChange(tab.id)}
-                  className={`text-xs font-semibold px-4 py-2 rounded-xl transition-all duration-150 cursor-pointer ${
-                    isActive
-                      ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/80'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </nav>
+          <div className="hidden md:block text-right border-l border-slate-200 pl-5">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block">
+              Current workspace
+            </span>
+            <span className="text-sm font-bold text-slate-800">{activeTabLabel}</span>
+          </div>
 
           {/* Action icons & Profile */}
           <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
