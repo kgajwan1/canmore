@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.tsx'
+import FinGageApp from './fingage/App.tsx'
 import { PostHogProvider } from 'posthog-js/react'
 import type { CaptureResult } from 'posthog-js'
 import { ThemeProvider } from '@/contexts/theme-context'
@@ -74,7 +74,7 @@ async function bootstrap() {
     <StrictMode>
       <PostHogProvider apiKey={telemetryOptOut ? '' : (import.meta.env.VITE_PUBLIC_POSTHOG_KEY ?? '')} options={options}>
         <ThemeProvider defaultTheme="system">
-          <App />
+          <FinGageApp />
         </ThemeProvider>
       </PostHogProvider>
     </StrictMode>,
