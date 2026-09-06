@@ -7,7 +7,7 @@
     "dev": "npm run deps && concurrently -k \"npm:renderer\" \"npm:main\"",
     "dev:sandbox": "node scripts/dev-sandbox.mjs",
     "renderer": "cd apps/renderer && npm run dev",
-    "protocol": "cd ../harbor && pnpm install --filter @rowboat/spaces-protocol && cd packages/protocol && npm run build",
+    "protocol": "cd ../harbor && npx --yes pnpm@10.20.0 install --filter @rowboat/spaces-protocol && cd packages/protocol && npm run build",
     "shared": "npm run protocol && cd packages/shared && npm run build",
     "core": "cd packages/core && npm run build",
     "server": "cd apps/server && npm run build",
