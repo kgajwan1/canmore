@@ -835,6 +835,8 @@ export function stopServicesWatcher(): void {
 // renderer reload doesn't re-show the "updated to vX" card.
 let updateNoticeConsumed = false;
 
+const fingageInventoryPath = () => path.join(app.getPath('userData'), 'fingage-inventory.json');
+
 /**
  * Register all IPC handlers
  * Add new handlers here as you add channels to IPCChannels
@@ -855,6 +857,22 @@ export function setupIpcHandlers() {
   void warmSentContacts();
 
   registerIpcHandlers({
+    'fingage:inventoryLoad': async () => {
+      try {
+        const contents = await fs.readFile(fingageInventoryPath(), 'utf8');
+        return { items: JSON.parse(contents) };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { items: [] };
+        throw error;
+      }
+    },
+    'fingage:inventorySave': async (_event, args) => {
+      const filePath = fingageInventoryPath();
+      const temporaryPath = `${filePath}.tmp`;
+      await fs.writeFile(temporaryPath, JSON.stringify(args.items, null, 2), 'utf8');
+      await fs.rename(temporaryPath, filePath);
+      return { success: true };
+    },
     'app:getVersions': async () => {
       // args is null for this channel (no request payload)
       return getVersions();
