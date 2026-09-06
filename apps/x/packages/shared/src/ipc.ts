@@ -173,6 +173,38 @@ const UpdaterStatusSchema = z.object({
 });
 
 export const ipcSchemas = {
+  'fingage:inventoryLoad': {
+    req: z.null(),
+    res: z.object({
+      items: z.array(z.object({
+        id: z.string(),
+        name: z.string(),
+        sku: z.string(),
+        category: z.enum(['Office Supplies', 'Pantry', 'Packaging', 'IT Equipment', 'Hardware']),
+        inStock: z.number(),
+        threshold: z.number(),
+        unitPrice: z.number(),
+        iconType: z.enum(['print', 'coffee_maker', 'edit', 'local_shipping', 'mouse', 'monitor', 'box']),
+        lastRestocked: z.string().optional(),
+      })),
+    }),
+  },
+  'fingage:inventorySave': {
+    req: z.object({
+      items: z.array(z.object({
+        id: z.string(),
+        name: z.string(),
+        sku: z.string(),
+        category: z.enum(['Office Supplies', 'Pantry', 'Packaging', 'IT Equipment', 'Hardware']),
+        inStock: z.number(),
+        threshold: z.number(),
+        unitPrice: z.number(),
+        iconType: z.enum(['print', 'coffee_maker', 'edit', 'local_shipping', 'mouse', 'monitor', 'box']),
+        lastRestocked: z.string().optional(),
+      })),
+    }),
+    res: z.object({ success: z.literal(true) }),
+  },
   'app:getVersions': {
     req: z.null(),
     res: z.object({

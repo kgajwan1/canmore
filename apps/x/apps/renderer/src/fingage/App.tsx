@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { 
   INITIAL_STATS, 
   INITIAL_INVOICES, 
@@ -53,6 +53,23 @@ export default function App() {
   const [employees] = useState<EmployeePayroll[]>(INITIAL_EMPLOYEES);
   const [deadlines] = useState<TaxDeadline[]>(INITIAL_TAX_DEADLINES);
 
+  useEffect(() => {
+    let cancelled = false;
+    void window.ipc.invoke('fingage:inventoryLoad', null).then(async ({ items }) => {
+      if (cancelled) return;
+      if (items.length > 0) {
+        setInventoryItems(items);
+        return;
+      }
+      await window.ipc.invoke('fingage:inventorySave', { items: INITIAL_MOST_USED_ITEMS });
+    }).catch((error) => {
+      console.error('[fingage] failed to load inventory:', error);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Modals States
   const [newItemModalOpen, setNewItemModalOpen] = useState(false);
   const [restockModalItem, setRestockModalItem] = useState<LowStockActionItem | null>(null);
@@ -81,7 +98,14 @@ export default function App() {
       ...itemData,
       id: `item-${Date.now()}`,
     };
-    setInventoryItems((prev) => [newItem, ...prev]);
+    setInventoryItems((prev) => {
+      const nextItems = [newItem, ...prev];
+      void window.ipc.invoke('fingage:inventorySave', { items: nextItems }).catch((error) => {
+        console.error('[fingage] failed to save inventory:', error);
+        addToast('error', 'Inventory was updated locally but could not be saved.');
+      });
+      return nextItems;
+    });
     setStats((prev) => ({
       ...prev,
       totalSkus: prev.totalSkus + 1,
@@ -96,8 +120,8 @@ export default function App() {
 
   const handleConfirmRestock = (actionItem: LowStockActionItem, quantity: number) => {
     // Update inventory item stock
-    setInventoryItems((prev) =>
-      prev.map((item) => {
+    setInventoryItems((prev) => {
+      const nextItems = prev.map((item) => {
         if (item.sku === actionItem.sku) {
           return {
             ...item,
@@ -106,8 +130,13 @@ export default function App() {
           };
         }
         return item;
-      })
-    );
+      });
+      void window.ipc.invoke('fingage:inventorySave', { items: nextItems }).catch((error) => {
+        console.error('[fingage] failed to save inventory:', error);
+        addToast('error', 'Restock was applied locally but could not be saved.');
+      });
+      return nextItems;
+    });
 
     // Remove or lower low stock action
     setLowStockActions((prev) => prev.filter((a) => a.id !== actionItem.id));
