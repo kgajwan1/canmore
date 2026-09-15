@@ -28,6 +28,7 @@ export * as channels from './channels.js';
 export * as time from './time.js';
 export * as todo from './todo.js';
 export * as rowboatApp from './rowboat-app.js';
+export * as rowboatHost from './rowboat-host.js';
 export * as quickAskShortcut from './quick-ask-shortcut.js';
 export * as pttKey from './ptt-key.js';
 export * as turns from './turns.js';

@@ -117,6 +117,15 @@ interface RowboatApi {
 - Every operation has permission and error behavior defined.
 - No secrets or raw privileged IPC methods are exposed to FinGage.
 
+**Implementation subtasks:**
+
+- 3.1 Define the shared host API, context schemas, and renderer event contract.
+- 3.2 Expose the narrow preload facade and map browser visibility/state to Rowboat IPC.
+- 3.3 Connect support, integrations, email, and calendar actions to FinGage-owned panels.
+- 3.4 Add contract tests for input validation and unavailable capability behavior.
+
+**Status:** In progress (3.1 and 3.2).
+
 **Depends on:** Tasks 1 and 2.
 
 ### 4. Persist FinGage Business Data

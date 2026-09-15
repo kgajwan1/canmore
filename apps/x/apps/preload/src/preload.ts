@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron';
 import { injectBrowserAction } from 'electron-chrome-extensions/browser-action';
-import { ipc as ipcShared, flags } from '@x/shared';
+import { ipc as ipcShared, flags, rowboatHost } from '@x/shared';
 
 // Expose the <browser-action-list> custom element (extension action icons +
 // popups for the embedded browser pane). App documents only — this preload
@@ -65,6 +65,42 @@ const ipc = {
 };
 
 contextBridge.exposeInMainWorld('ipc', ipc);
+
+const publishHostAction = (event: rowboatHost.RowboatHostEvent): void => {
+  const payload = rowboatHost.RowboatHostEventSchema.parse(event);
+  window.dispatchEvent(new CustomEvent('rowboat:host-action', { detail: payload }));
+};
+
+const rowboat: rowboatHost.RowboatApi = {
+  support: {
+    open: async (context) => {
+      publishHostAction({ action: 'support:open', context });
+    },
+    send: async (message, context) => {
+      publishHostAction({ action: 'support:send', message, context });
+    },
+  },
+  integrations: {
+    open: async () => publishHostAction({ action: 'integrations:open' }),
+    openConnections: async () => publishHostAction({ action: 'integrations:openConnections' }),
+    openMcp: async () => publishHostAction({ action: 'integrations:openMcp' }),
+  },
+  browser: {
+    open: async () => {
+      await ipc.invoke('browser:setVisible', { visible: true });
+    },
+    close: async () => {
+      await ipc.invoke('browser:setVisible', { visible: false });
+    },
+    getState: () => ipc.invoke('browser:getState', null),
+  },
+  sources: {
+    openEmail: async () => publishHostAction({ action: 'sources:openEmail' }),
+    openCalendar: async () => publishHostAction({ action: 'sources:openCalendar' }),
+  },
+};
+
+contextBridge.exposeInMainWorld('rowboat', rowboat);
 
 // Feature flags. The renderer runs sandboxed with no env access; the preload's
 // polyfilled process.env carries the main process's environment (including the
