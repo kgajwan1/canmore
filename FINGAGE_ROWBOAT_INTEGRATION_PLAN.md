@@ -78,6 +78,8 @@ FinGage domain and analytics data remains the source of truth for business recor
 
 **Depends on:** Task 1.
 
+**Status:** Complete.
+
 ### 3. Define the Typed Rowboat Preload API
 
 **Goal:** Give FinGage safe, stable access to Rowboat capabilities.
