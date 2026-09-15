@@ -1,0 +1,64 @@
+import { z } from 'zod';
+import { BrowserStateSchema } from './browser-control.js';
+
+export const FinGageSupportContextSchema = z.object({
+  screen: z.string().min(1),
+  businessId: z.string().min(1).optional(),
+  recordType: z.string().min(1).optional(),
+  recordId: z.string().min(1).optional(),
+  dateRange: z.object({
+    from: z.string().min(1),
+    to: z.string().min(1),
+  }).optional(),
+  metrics: z.record(z.string(), z.union([z.number(), z.string()])).optional(),
+}).strict();
+
+export const RowboatHostActionSchema = z.enum([
+  'support:open',
+  'support:send',
+  'integrations:open',
+  'integrations:openConnections',
+  'integrations:openMcp',
+  'sources:openEmail',
+  'sources:openCalendar',
+]);
+
+export const RowboatHostEventSchema = z.object({
+  action: RowboatHostActionSchema,
+  context: FinGageSupportContextSchema.optional(),
+  message: z.string().min(1).optional(),
+}).strict().superRefine((value, issue) => {
+  if (value.action === 'support:send' && !value.message) {
+    issue.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['message'],
+      message: 'A message is required when sending support context.',
+    });
+  }
+});
+
+export type FinGageSupportContext = z.infer<typeof FinGageSupportContextSchema>;
+export type RowboatHostAction = z.infer<typeof RowboatHostActionSchema>;
+export type RowboatHostEvent = z.infer<typeof RowboatHostEventSchema>;
+export type BrowserState = z.infer<typeof BrowserStateSchema>;
+
+export interface RowboatApi {
+  support: {
+    open(context?: FinGageSupportContext): Promise<void>;
+    send(message: string, context?: FinGageSupportContext): Promise<void>;
+  };
+  integrations: {
+    open(): Promise<void>;
+    openConnections(): Promise<void>;
+    openMcp(): Promise<void>;
+  };
+  browser: {
+    open(): Promise<void>;
+    close(): Promise<void>;
+    getState(): Promise<BrowserState>;
+  };
+  sources: {
+    openEmail(): Promise<void>;
+    openCalendar(): Promise<void>;
+  };
+}
