@@ -119,12 +119,12 @@ interface RowboatApi {
 
 **Implementation subtasks:**
 
-- 3.1 Define the shared host API, context schemas, and renderer event contract.
-- 3.2 Expose the narrow preload facade and map browser visibility/state to Rowboat IPC.
-- 3.3 Connect support, integrations, email, and calendar actions to FinGage-owned panels.
-- 3.4 Add contract tests for input validation and unavailable capability behavior.
+- 3.1 Define the shared host API, context schemas, and renderer event contract. Complete.
+- 3.2 Expose the narrow preload facade and map browser visibility/state to Rowboat IPC. Complete.
+- 3.3 Connect support, integrations, email, and calendar actions to FinGage-owned panels. Complete.
+- 3.4 Add contract tests for input validation and unavailable capability behavior. Complete.
 
-**Status:** In progress (3.1 and 3.2).
+**Status:** Complete.
 
 **Depends on:** Tasks 1 and 2.
 
