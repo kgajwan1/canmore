@@ -1,0 +1,96 @@
+import { useEffect, useState } from 'react';
+import { CalendarDays, CircleAlert, CircleHelp, Mail, Plug, X } from 'lucide-react';
+import { rowboatHost } from '@x/shared';
+
+const panelDetails: Record<rowboatHost.RowboatHostAction, { title: string; description: string; icon: typeof CircleHelp }> = {
+  'support:open': {
+    title: 'Rowboat Support',
+    description: 'Ask about the business data visible in this workspace.',
+    icon: CircleHelp,
+  },
+  'support:send': {
+    title: 'Rowboat Support',
+    description: 'Your message is ready for the support assistant.',
+    icon: CircleHelp,
+  },
+  'integrations:open': {
+    title: 'Rowboat Integrations',
+    description: 'Manage the services available to this business.',
+    icon: Plug,
+  },
+  'integrations:openConnections': {
+    title: 'Connected Accounts',
+    description: 'Review connected services and their authorization status.',
+    icon: Plug,
+  },
+  'integrations:openMcp': {
+    title: 'MCP Servers',
+    description: 'Configure the approved tool servers available to Rowboat.',
+    icon: Plug,
+  },
+  'sources:openEmail': {
+    title: 'Email Source',
+    description: 'Review external email context before importing any business records.',
+    icon: Mail,
+  },
+  'sources:openCalendar': {
+    title: 'Calendar Source',
+    description: 'Review external calendar context before importing any business records.',
+    icon: CalendarDays,
+  },
+};
+
+export function RowboatHostPanel() {
+  const [event, setEvent] = useState<rowboatHost.RowboatHostEvent | null>(null);
+
+  useEffect(() => {
+    const handleHostAction = (nativeEvent: Event) => {
+      const result = rowboatHost.RowboatHostEventSchema.safeParse(
+        (nativeEvent as CustomEvent<unknown>).detail,
+      );
+      if (result.success) setEvent(result.data);
+    };
+
+    window.addEventListener('rowboat:host-action', handleHostAction);
+    return () => window.removeEventListener('rowboat:host-action', handleHostAction);
+  }, []);
+
+  if (!event) return null;
+
+  const details = panelDetails[event.action];
+  const Icon = event.error ? CircleAlert : details.icon;
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/30" role="presentation">
+      <section role="region" aria-label={details.title} className="h-full w-full max-w-md border-l border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className={`flex size-10 items-center justify-center rounded-lg ${event.error ? 'bg-rose-50 text-rose-600' : 'bg-indigo-50 text-indigo-600'}`}>
+              <Icon size={20} />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">{details.title}</h2>
+              <p className="mt-1 text-sm leading-5 text-slate-500">{event.error?.message ?? details.description}</p>
+            </div>
+          </div>
+          <button type="button" onClick={() => setEvent(null)} aria-label="Close Rowboat panel" className="p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+            <X size={18} />
+          </button>
+        </div>
+
+        {event.message && (
+          <div className="mt-8 border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+            {event.message}
+          </div>
+        )}
+
+        {event.context && (
+          <dl className="mt-8 space-y-3 border-t border-slate-100 pt-6 text-sm">
+            <div className="flex justify-between gap-4"><dt className="text-slate-500">Current screen</dt><dd className="font-semibold text-slate-900">{event.context.screen}</dd></div>
+            {event.context.recordType && <div className="flex justify-between gap-4"><dt className="text-slate-500">Selected record</dt><dd className="font-semibold text-slate-900">{event.context.recordType}</dd></div>}
+          </dl>
+        )}
+      </section>
+    </div>
+  );
+}

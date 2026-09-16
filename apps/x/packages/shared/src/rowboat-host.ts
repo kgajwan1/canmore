@@ -23,10 +23,25 @@ export const RowboatHostActionSchema = z.enum([
   'sources:openCalendar',
 ]);
 
+export const RowboatCapabilityErrorCodeSchema = z.enum([
+  'not-configured',
+  'authorization-required',
+  'permission-denied',
+  'temporarily-unavailable',
+  'invalid-request',
+  'approval-required',
+]);
+
+export const RowboatCapabilityErrorSchema = z.object({
+  code: RowboatCapabilityErrorCodeSchema,
+  message: z.string().min(1),
+}).strict();
+
 export const RowboatHostEventSchema = z.object({
   action: RowboatHostActionSchema,
   context: FinGageSupportContextSchema.optional(),
   message: z.string().min(1).optional(),
+  error: RowboatCapabilityErrorSchema.optional(),
 }).strict().superRefine((value, issue) => {
   if (value.action === 'support:send' && !value.message) {
     issue.addIssue({
@@ -39,6 +54,8 @@ export const RowboatHostEventSchema = z.object({
 
 export type FinGageSupportContext = z.infer<typeof FinGageSupportContextSchema>;
 export type RowboatHostAction = z.infer<typeof RowboatHostActionSchema>;
+export type RowboatCapabilityErrorCode = z.infer<typeof RowboatCapabilityErrorCodeSchema>;
+export type RowboatCapabilityError = z.infer<typeof RowboatCapabilityErrorSchema>;
 export type RowboatHostEvent = z.infer<typeof RowboatHostEventSchema>;
 export type BrowserState = z.infer<typeof BrowserStateSchema>;
 

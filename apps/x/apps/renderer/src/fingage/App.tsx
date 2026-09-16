@@ -39,6 +39,7 @@ import { BillsModal } from './components/modals/BillsModal';
 import { UpgradePlanModal } from './components/modals/UpgradePlanModal';
 import { ToastContainer } from './components/Toast';
 import type { ToastMessage } from './components/Toast';
+import { RowboatHostPanel } from './components/RowboatHostPanel';
 
 export default function App() {
   // Navigation State
@@ -381,6 +382,8 @@ export default function App() {
           setUpgradePlanModalOpen(false);
         }}
       />
+
+      <RowboatHostPanel />
 
       {/* Global Toast Notification Container */}
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
