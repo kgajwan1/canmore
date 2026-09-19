@@ -132,6 +132,8 @@ interface RowboatApi {
 
 **Goal:** Replace the current in-memory mock state with durable business records.
 
+**Implementation progress:** A validated business snapshot now persists the data currently displayed by FinGage screens. Business/user scoping, business-profile editing, record-level CRUD APIs, and export UI remain in progress.
+
 **Initial entities:**
 
 - Business profile and tax identity
@@ -152,6 +154,8 @@ interface RowboatApi {
 - Import/export and backup behavior is documented.
 
 **Depends on:** Task 2.
+
+**Status:** In progress.
 
 ### 5. Expose Rowboat Integrations Inside FinGage
 
