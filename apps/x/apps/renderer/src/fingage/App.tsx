@@ -53,23 +53,48 @@ export default function App() {
   const [lowStockActions, setLowStockActions] = useState<LowStockActionItem[]>(INITIAL_LOW_STOCK_ALERTS);
   const [employees] = useState<EmployeePayroll[]>(INITIAL_EMPLOYEES);
   const [deadlines] = useState<TaxDeadline[]>(INITIAL_TAX_DEADLINES);
+  const [businessLoaded, setBusinessLoaded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    void window.ipc.invoke('fingage:inventoryLoad', null).then(async ({ items }) => {
+    void window.ipc.invoke('fingage:businessLoad', null).then(async ({ snapshot }) => {
       if (cancelled) return;
-      if (items.length > 0) {
-        setInventoryItems(items);
+      if (snapshot) {
+        setStats(snapshot.stats);
+        setInvoices(snapshot.invoices);
+        setBills(snapshot.bills);
+        setInventoryItems(snapshot.inventoryItems);
+        setLowStockActions(snapshot.lowStockActions);
+        setBusinessLoaded(true);
         return;
       }
-      await window.ipc.invoke('fingage:inventorySave', { items: INITIAL_MOST_USED_ITEMS });
+      const { items } = await window.ipc.invoke('fingage:inventoryLoad', null);
+      if (cancelled) return;
+      if (items.length > 0) setInventoryItems(items);
+      setBusinessLoaded(true);
     }).catch((error) => {
-      console.error('[fingage] failed to load inventory:', error);
+      console.error('[fingage] failed to load business data:', error);
+      setBusinessLoaded(true);
     });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!businessLoaded) return;
+    void window.ipc.invoke('fingage:businessSave', {
+      stats,
+      invoices,
+      bills,
+      inventoryItems,
+      lowStockActions,
+      employees,
+      deadlines,
+    }).catch((error) => {
+      console.error('[fingage] failed to save business data:', error);
+    });
+  }, [bills, businessLoaded, deadlines, employees, inventoryItems, invoices, lowStockActions, stats]);
 
   // Modals States
   const [newItemModalOpen, setNewItemModalOpen] = useState(false);
@@ -101,10 +126,6 @@ export default function App() {
     };
     setInventoryItems((prev) => {
       const nextItems = [newItem, ...prev];
-      void window.ipc.invoke('fingage:inventorySave', { items: nextItems }).catch((error) => {
-        console.error('[fingage] failed to save inventory:', error);
-        addToast('error', 'Inventory was updated locally but could not be saved.');
-      });
       return nextItems;
     });
     setStats((prev) => ({
@@ -131,10 +152,6 @@ export default function App() {
           };
         }
         return item;
-      });
-      void window.ipc.invoke('fingage:inventorySave', { items: nextItems }).catch((error) => {
-        console.error('[fingage] failed to save inventory:', error);
-        addToast('error', 'Restock was applied locally but could not be saved.');
       });
       return nextItems;
     });

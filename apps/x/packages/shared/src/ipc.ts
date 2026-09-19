@@ -136,6 +136,58 @@ const KnowledgeSourceScopeSchema = z.object({
   workspaceUrl: z.string().optional(),
 });
 
+const FinGageInventoryItemSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  sku: z.string().min(1),
+  category: z.enum(['Office Supplies', 'Pantry', 'Packaging', 'IT Equipment', 'Hardware']),
+  inStock: z.number().nonnegative(),
+  threshold: z.number().nonnegative(),
+  unitPrice: z.number().nonnegative(),
+  iconType: z.enum(['print', 'coffee_maker', 'edit', 'local_shipping', 'mouse', 'monitor', 'box']),
+  lastRestocked: z.string().optional(),
+});
+
+const FinGageBusinessSnapshotSchema = z.object({
+  stats: z.object({
+    totalRevenue: z.number(), revenueGrowthPct: z.number(), pendingBillsTotal: z.number().nonnegative(),
+    pendingBillsCount: z.number().int().nonnegative(), dueSoonBillsCount: z.number().int().nonnegative(),
+    expectedIncome: z.number(), expectedExpenses: z.number(), projectedProfit: z.number(),
+    totalInventoryItems: z.number().int().nonnegative(), totalSkus: z.number().int().nonnegative(),
+    lowStockAlertsCount: z.number().int().nonnegative(), totalMonthlyPayroll: z.number().nonnegative(),
+    totalTaxesWithheld: z.number().nonnegative(), ytdTaxContributions: z.number().nonnegative(),
+    annualTaxEstimate: z.number().nonnegative(),
+  }),
+  inventoryItems: z.array(FinGageInventoryItemSchema),
+  lowStockActions: z.array(z.object({
+    id: z.string().min(1), name: z.string().min(1), sku: z.string().min(1),
+    inStock: z.number().nonnegative(), threshold: z.number().nonnegative(),
+    severity: z.enum(['critical', 'low']), category: z.string().min(1), unitCost: z.number().nonnegative(),
+    supplier: z.string().min(1), suggestedReorder: z.number().int().positive(),
+  })),
+  invoices: z.array(z.object({
+    id: z.string().min(1), client: z.string().min(1), initial: z.string().min(1), amount: z.number().nonnegative(),
+    dueDateText: z.string(), dueDate: z.string().min(1), isOverdue: z.boolean(),
+    status: z.enum(['due', 'reminded', 'paid', 'not_due']), avatarColor: z.enum(['primary', 'secondary', 'neutral']),
+    items: z.array(z.string()).optional(), invoiceNumber: z.string().min(1),
+  })),
+  bills: z.array(z.object({
+    id: z.string().min(1), vendor: z.string().min(1), category: z.string().min(1), amount: z.number().nonnegative(),
+    dueDate: z.string().min(1), isDueSoon: z.boolean(), status: z.enum(['pending', 'paid']), accountNumber: z.string().min(1),
+  })),
+  employees: z.array(z.object({
+    id: z.string().min(1), name: z.string().min(1), role: z.string().min(1), initials: z.string().min(1),
+    badgeColor: z.enum(['primary', 'tertiary', 'secondary']), grossPay: z.number().nonnegative(),
+    taxDeduction: z.number().nonnegative(), netPay: z.number().nonnegative(), payDate: z.string().min(1),
+    hoursWorked: z.number().nonnegative().optional(), directDepositAccount: z.string().min(1),
+    taxBreakdown: z.object({ federal: z.number().nonnegative(), state: z.number().nonnegative(), fica: z.number().nonnegative(), medicare: z.number().nonnegative() }),
+  })),
+  deadlines: z.array(z.object({
+    id: z.string().min(1), title: z.string().min(1), subtitle: z.string(), month: z.string().min(1),
+    day: z.string().min(1), isUrgent: z.boolean().optional(), status: z.enum(['upcoming', 'completed']),
+  })),
+});
+
 // Mirrors AgentSlackErrorKind in @x/core/slack/agent-slack-exec. Kept as a
 // standalone enum so the renderer can branch on failure cause without
 // importing core.
@@ -173,35 +225,23 @@ const UpdaterStatusSchema = z.object({
 });
 
 export const ipcSchemas = {
+  'fingage:businessLoad': {
+    req: z.null(),
+    res: z.object({ snapshot: FinGageBusinessSnapshotSchema.nullable() }),
+  },
+  'fingage:businessSave': {
+    req: FinGageBusinessSnapshotSchema,
+    res: z.object({ success: z.literal(true) }),
+  },
   'fingage:inventoryLoad': {
     req: z.null(),
     res: z.object({
-      items: z.array(z.object({
-        id: z.string(),
-        name: z.string(),
-        sku: z.string(),
-        category: z.enum(['Office Supplies', 'Pantry', 'Packaging', 'IT Equipment', 'Hardware']),
-        inStock: z.number(),
-        threshold: z.number(),
-        unitPrice: z.number(),
-        iconType: z.enum(['print', 'coffee_maker', 'edit', 'local_shipping', 'mouse', 'monitor', 'box']),
-        lastRestocked: z.string().optional(),
-      })),
+      items: z.array(FinGageInventoryItemSchema),
     }),
   },
   'fingage:inventorySave': {
     req: z.object({
-      items: z.array(z.object({
-        id: z.string(),
-        name: z.string(),
-        sku: z.string(),
-        category: z.enum(['Office Supplies', 'Pantry', 'Packaging', 'IT Equipment', 'Hardware']),
-        inStock: z.number(),
-        threshold: z.number(),
-        unitPrice: z.number(),
-        iconType: z.enum(['print', 'coffee_maker', 'edit', 'local_shipping', 'mouse', 'monitor', 'box']),
-        lastRestocked: z.string().optional(),
-      })),
+      items: z.array(FinGageInventoryItemSchema),
     }),
     res: z.object({ success: z.literal(true) }),
   },

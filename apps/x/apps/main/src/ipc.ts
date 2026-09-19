@@ -833,6 +833,7 @@ export function stopServicesWatcher(): void {
 let updateNoticeConsumed = false;
 
 const fingageInventoryPath = () => path.join(app.getPath('userData'), 'fingage-inventory.json');
+const fingageBusinessPath = () => path.join(app.getPath('userData'), 'fingage-business.json');
 
 /**
  * Register all IPC handlers
@@ -854,6 +855,21 @@ export function setupIpcHandlers() {
   void warmSentContacts();
 
   registerIpcHandlers({
+    'fingage:businessLoad': async () => {
+      try {
+        return { snapshot: JSON.parse(await fs.readFile(fingageBusinessPath(), 'utf8')) };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { snapshot: null };
+        throw error;
+      }
+    },
+    'fingage:businessSave': async (_event, snapshot) => {
+      const filePath = fingageBusinessPath();
+      const temporaryPath = `${filePath}.tmp`;
+      await fs.writeFile(temporaryPath, JSON.stringify(snapshot, null, 2), 'utf8');
+      await fs.rename(temporaryPath, filePath);
+      return { success: true };
+    },
     'fingage:inventoryLoad': async () => {
       try {
         const contents = await fs.readFile(fingageInventoryPath(), 'utf8');
