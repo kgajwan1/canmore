@@ -149,6 +149,14 @@ const FinGageInventoryItemSchema = z.object({
 });
 
 const FinGageBusinessSnapshotSchema = z.object({
+  profile: z.object({
+    businessName: z.string().min(1),
+    taxId: z.string().min(1),
+    billingEmail: z.string().email(),
+    currency: z.string().min(1),
+    autoSync: z.boolean(),
+    emailAlerts: z.boolean(),
+  }).optional(),
   stats: z.object({
     totalRevenue: z.number(), revenueGrowthPct: z.number(), pendingBillsTotal: z.number().nonnegative(),
     pendingBillsCount: z.number().int().nonnegative(), dueSoonBillsCount: z.number().int().nonnegative(),
