@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Building2, 
   ShieldCheck, 
@@ -8,22 +8,56 @@ import {
   Save
 } from 'lucide-react';
 import { PROFILE_AVATARS } from '../../data/initialData';
+import type { BusinessProfile } from '../../types';
 
 interface ProfileSettingsScreenProps {
+  profile: BusinessProfile;
   onOpenUpgradeModal: () => void;
-  onSaveProfile: () => void;
+  onSaveProfile: (profile: BusinessProfile) => void;
 }
 
 export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
+  profile,
   onOpenUpgradeModal,
   onSaveProfile,
 }) => {
-  const [businessName, setBusinessName] = useState('My Business Ltd.');
-  const [taxId, setTaxId] = useState('EIN: 84-2918402');
-  const [email, setEmail] = useState('finance@mybusiness.com');
-  const [currency, setCurrency] = useState('USD ($)');
-  const [autoSync, setAutoSync] = useState(true);
-  const [emailAlerts, setEmailAlerts] = useState(true);
+  const [businessName, setBusinessName] = useState(profile.businessName);
+  const [taxId, setTaxId] = useState(profile.taxId);
+  const [email, setEmail] = useState(profile.billingEmail);
+  const [currency, setCurrency] = useState(profile.currency);
+  const [autoSync, setAutoSync] = useState(profile.autoSync);
+  const [emailAlerts, setEmailAlerts] = useState(profile.emailAlerts);
+  const [profileError, setProfileError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setBusinessName(profile.businessName);
+    setTaxId(profile.taxId);
+    setEmail(profile.billingEmail);
+    setCurrency(profile.currency);
+    setAutoSync(profile.autoSync);
+    setEmailAlerts(profile.emailAlerts);
+    setProfileError(null);
+  }, [profile]);
+
+  const saveProfile = () => {
+    if (!businessName.trim() || !taxId.trim() || !email.trim()) {
+      setProfileError('Enter a business name, tax ID, and billing email before saving.');
+      return;
+    }
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      setProfileError('Enter a valid billing email before saving.');
+      return;
+    }
+    setProfileError(null);
+    onSaveProfile({
+      businessName: businessName.trim(),
+      taxId: taxId.trim(),
+      billingEmail: email.trim(),
+      currency,
+      autoSync,
+      emailAlerts,
+    });
+  };
 
   return (
     <div className="space-y-8 animate-in fade-in duration-200">
@@ -45,13 +79,19 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
         </div>
 
         <button
-          onClick={onSaveProfile}
+          onClick={saveProfile}
           className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 text-xs font-bold transition-colors shadow-md shadow-indigo-100 self-start sm:self-auto cursor-pointer"
         >
           <Save size={15} />
           <span>Save Changes</span>
         </button>
       </div>
+
+      {profileError && (
+        <p role="alert" className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+          {profileError}
+        </p>
+      )}
 
       {/* Grid Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

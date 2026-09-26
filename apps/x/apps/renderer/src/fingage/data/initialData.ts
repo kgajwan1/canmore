@@ -5,8 +5,18 @@ import type {
   BillItem,
   EmployeePayroll,
   TaxDeadline,
-  BusinessStats
+  BusinessStats,
+  BusinessProfile
 } from '../types';
+
+export const INITIAL_BUSINESS_PROFILE: BusinessProfile = {
+  businessName: 'My Business Ltd.',
+  taxId: 'EIN: 84-2918402',
+  billingEmail: 'finance@mybusiness.com',
+  currency: 'USD ($)',
+  autoSync: true,
+  emailAlerts: true,
+};
 
 export const INITIAL_STATS: BusinessStats = {
   totalRevenue: 45230,

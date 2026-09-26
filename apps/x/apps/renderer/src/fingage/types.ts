@@ -10,6 +10,15 @@ export type ActiveTab =
 
 export type TabType = ActiveTab;
 
+export interface BusinessProfile {
+  businessName: string;
+  taxId: string;
+  billingEmail: string;
+  currency: string;
+  autoSync: boolean;
+  emailAlerts: boolean;
+}
+
 export interface InventoryItem {
   id: string;
   name: string;

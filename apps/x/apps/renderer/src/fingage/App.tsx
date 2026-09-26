@@ -6,10 +6,12 @@ import {
   INITIAL_MOST_USED_ITEMS, 
   INITIAL_LOW_STOCK_ALERTS, 
   INITIAL_EMPLOYEES, 
-  INITIAL_TAX_DEADLINES 
+  INITIAL_TAX_DEADLINES,
+  INITIAL_BUSINESS_PROFILE
 } from './data/initialData';
 import type { 
   TabType, 
+  BusinessProfile,
   BusinessStats, 
   InvoiceItem, 
   BillItem, 
@@ -53,6 +55,7 @@ export default function App() {
   const [lowStockActions, setLowStockActions] = useState<LowStockActionItem[]>(INITIAL_LOW_STOCK_ALERTS);
   const [employees] = useState<EmployeePayroll[]>(INITIAL_EMPLOYEES);
   const [deadlines] = useState<TaxDeadline[]>(INITIAL_TAX_DEADLINES);
+  const [businessProfile, setBusinessProfile] = useState<BusinessProfile>(INITIAL_BUSINESS_PROFILE);
   const [businessLoaded, setBusinessLoaded] = useState(false);
 
   useEffect(() => {
@@ -60,6 +63,7 @@ export default function App() {
     void window.ipc.invoke('fingage:businessLoad', null).then(async ({ snapshot }) => {
       if (cancelled) return;
       if (snapshot) {
+        if (snapshot.profile) setBusinessProfile(snapshot.profile);
         setStats(snapshot.stats);
         setInvoices(snapshot.invoices);
         setBills(snapshot.bills);
@@ -84,6 +88,7 @@ export default function App() {
   useEffect(() => {
     if (!businessLoaded) return;
     void window.ipc.invoke('fingage:businessSave', {
+      profile: businessProfile,
       stats,
       invoices,
       bills,
@@ -94,7 +99,7 @@ export default function App() {
     }).catch((error) => {
       console.error('[fingage] failed to save business data:', error);
     });
-  }, [bills, businessLoaded, deadlines, employees, inventoryItems, invoices, lowStockActions, stats]);
+  }, [bills, businessLoaded, businessProfile, deadlines, employees, inventoryItems, invoices, lowStockActions, stats]);
 
   // Modals States
   const [newItemModalOpen, setNewItemModalOpen] = useState(false);
@@ -259,6 +264,7 @@ export default function App() {
           activeTab={activeTab}
           onTabChange={setActiveTab}
           lowStockCount={lowStockActions.length}
+          businessName={businessProfile.businessName}
         />
 
         {/* Dynamic Screen Viewport Area */}
@@ -330,8 +336,12 @@ export default function App() {
 
           {activeTab === 'profile' && (
             <ProfileSettingsScreen
+              profile={businessProfile}
               onOpenUpgradeModal={() => setUpgradePlanModalOpen(true)}
-              onSaveProfile={() => addToast('success', 'Entity profile settings successfully saved!')}
+              onSaveProfile={(nextProfile) => {
+                setBusinessProfile(nextProfile);
+                addToast('success', 'Entity profile settings successfully saved!');
+              }}
             />
           )}
         </main>

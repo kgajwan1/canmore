@@ -16,12 +16,14 @@ interface SideNavBarProps {
   activeTab: TabType;
   onTabChange: (tab: TabType) => void;
   lowStockCount?: number;
+  businessName: string;
 }
 
 export const SideNavBar: React.FC<SideNavBarProps> = ({
   activeTab,
   onTabChange,
   lowStockCount = 0,
+  businessName,
 }) => {
   const navItems = [
     {
@@ -80,7 +82,7 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
             <Building2 size={18} />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-bold text-slate-900 truncate">My Business Ltd.</div>
+            <div className="text-xs font-bold text-slate-900 truncate">{businessName}</div>
             <div className="flex items-center gap-1.5 mt-0.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
               <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">

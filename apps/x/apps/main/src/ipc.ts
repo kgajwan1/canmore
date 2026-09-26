@@ -4,6 +4,7 @@ import { ipcMain, BrowserWindow, shell, dialog, systemPreferences, desktopCaptur
 import { ipc } from '@x/shared';
 import path from 'node:path';
 import os from 'node:os';
+import { createHash } from 'node:crypto';
 import {
   connectProvider,
   disconnectProvider,
@@ -836,7 +837,39 @@ export function stopServicesWatcher(): void {
 let updateNoticeConsumed = false;
 
 const fingageInventoryPath = () => path.join(app.getPath('userData'), 'fingage-inventory.json');
-const fingageBusinessPath = () => path.join(app.getPath('userData'), 'fingage-business.json');
+const fingageLegacyBusinessPath = () => path.join(app.getPath('userData'), 'fingage-business.json');
+const fingageBusinessDirectory = () => path.join(app.getPath('userData'), 'fingage-business');
+let fingageOwnerId: string | null = null;
+
+async function resolveFinGageOwnerId(): Promise<string> {
+  if (fingageOwnerId) return fingageOwnerId;
+  try {
+    const billing = await getBillingInfo();
+    if (billing.userId) {
+      fingageOwnerId = billing.userId;
+      return fingageOwnerId;
+    }
+  } catch {
+    // Signed-out and offline use share the isolated local scope.
+  }
+  return 'local';
+}
+
+async function fingageBusinessPath(): Promise<string> {
+  const ownerId = await resolveFinGageOwnerId();
+  const scopeHash = createHash('sha256').update(`${ownerId}:default`).digest('hex');
+  const directory = fingageBusinessDirectory();
+  await fs.mkdir(directory, { recursive: true });
+  return path.join(directory, `${scopeHash}.json`);
+}
+
+async function migrateLegacyFinGageBusinessSnapshot(filePath: string): Promise<void> {
+  try {
+    await fs.rename(fingageLegacyBusinessPath(), filePath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
 
 /**
  * Register all IPC handlers
@@ -859,15 +892,24 @@ export function setupIpcHandlers() {
 
   registerIpcHandlers({
     'fingage:businessLoad': async () => {
+      const filePath = await fingageBusinessPath();
       try {
-        return { snapshot: JSON.parse(await fs.readFile(fingageBusinessPath(), 'utf8')) };
+        return { snapshot: JSON.parse(await fs.readFile(filePath, 'utf8')) };
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { snapshot: null };
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          await migrateLegacyFinGageBusinessSnapshot(filePath);
+          try {
+            return { snapshot: JSON.parse(await fs.readFile(filePath, 'utf8')) };
+          } catch (migrationError) {
+            if ((migrationError as NodeJS.ErrnoException).code === 'ENOENT') return { snapshot: null };
+            throw migrationError;
+          }
+        }
         throw error;
       }
     },
     'fingage:businessSave': async (_event, snapshot) => {
-      const filePath = fingageBusinessPath();
+      const filePath = await fingageBusinessPath();
       const temporaryPath = `${filePath}.tmp`;
       await fs.writeFile(temporaryPath, JSON.stringify(snapshot, null, 2), 'utf8');
       await fs.rename(temporaryPath, filePath);
@@ -1713,10 +1755,14 @@ export function setupIpcHandlers() {
       const credentials = args.clientId && args.clientSecret
         ? { clientId: args.clientId.trim(), clientSecret: args.clientSecret.trim() }
         : undefined;
-      return await connectProvider(args.provider, credentials);
+      const result = await connectProvider(args.provider, credentials);
+      if (args.provider === 'rowboat') fingageOwnerId = null;
+      return result;
     },
     'oauth:disconnect': async (_event, args) => {
-      return await disconnectProvider(args.provider);
+      const result = await disconnectProvider(args.provider);
+      if (args.provider === 'rowboat') fingageOwnerId = null;
+      return result;
     },
     'oauth:list-providers': async () => {
       return listProviders();
