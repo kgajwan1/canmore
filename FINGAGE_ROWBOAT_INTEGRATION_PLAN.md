@@ -316,6 +316,64 @@ interface RowboatApi {
 - **2026-08-29:** Predictive calculations belong in an analytics layer; the Rowboat agent explains and orchestrates.
 - **2026-08-29:** Tax functionality begins with estimates, organization, and filing preparation.
 
+## Task 4 Handoff Roadmap
+
+Task 4 should be completed as four small PRs so each stage is reviewable and the app stays demo-safe throughout the work.
+
+### PR 1 — Foundation Hardening (Complete)
+
+**Goal:** lock down the durable persistence baseline without broadening into unrelated business records.
+
+**Scope:**
+- snapshot schema and validation
+- save/load lifecycle
+- active user/business scoping
+- default fallback behavior for first-run state
+- migration safety for legacy FinGage data
+
+**Demo proof:** the business profile and basic persisted state survive an application restart.
+
+**Out of scope:** inventory CRUD, invoice/bill persistence, payroll, or tax record work.
+
+**Status:** Complete.
+
+### PR 2 — Operating Ledger Persistence
+
+**Goal:** persist the business records a user sees in daily operations.
+
+**Scope:**
+- inventory items
+- low-stock alerts and reorder actions
+- invoices and bill records
+- summary stats derived from persisted records
+
+**Demo proof:** inventory, bills, and invoice screens remain stable after reload and do not reset to mock data.
+
+### PR 3 — Payroll and Tax Persistence
+
+**Goal:** make the payroll and tax screens durable for actual customer demos.
+
+**Scope:**
+- employees
+- payroll totals and pay data
+- tax deadlines and filing windows
+- payroll/tax summaries
+
+**Demo proof:** payroll and tax views still reflect the saved business state after a restart.
+
+### PR 4 — Demo Polish and Safety Rails
+
+**Goal:** make the app safe to show to people and easy to operate without confusion.
+
+**Scope:**
+- empty-state and validation messaging
+- backup/restore notes
+- import/export documentation
+- known limitations and QA checklist
+- final product polish for demo flow
+
+**Demo proof:** a stakeholder can walk through the app without obvious reset issues or broken business flows.
+
 ## Current Repository Notes
 
 - The standalone prototype is at the root `src/` directory.

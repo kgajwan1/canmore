@@ -53,8 +53,8 @@ export default function App() {
   const [bills, setBills] = useState<BillItem[]>(INITIAL_BILLS);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>(INITIAL_MOST_USED_ITEMS);
   const [lowStockActions, setLowStockActions] = useState<LowStockActionItem[]>(INITIAL_LOW_STOCK_ALERTS);
-  const [employees] = useState<EmployeePayroll[]>(INITIAL_EMPLOYEES);
-  const [deadlines] = useState<TaxDeadline[]>(INITIAL_TAX_DEADLINES);
+  const [employees, setEmployees] = useState<EmployeePayroll[]>(INITIAL_EMPLOYEES);
+  const [deadlines, setDeadlines] = useState<TaxDeadline[]>(INITIAL_TAX_DEADLINES);
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile>(INITIAL_BUSINESS_PROFILE);
   const [businessLoaded, setBusinessLoaded] = useState(false);
 
@@ -69,6 +69,8 @@ export default function App() {
         setBills(snapshot.bills);
         setInventoryItems(snapshot.inventoryItems);
         setLowStockActions(snapshot.lowStockActions);
+        setEmployees(snapshot.employees);
+        setDeadlines(snapshot.deadlines);
         setBusinessLoaded(true);
         return;
       }

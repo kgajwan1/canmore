@@ -855,15 +855,16 @@ async function resolveFinGageOwnerId(): Promise<string> {
   return 'local';
 }
 
-async function fingageBusinessPath(): Promise<string> {
+async function fingageBusinessPath(): Promise<{ filePath: string; ownerId: string }> {
   const ownerId = await resolveFinGageOwnerId();
   const scopeHash = createHash('sha256').update(`${ownerId}:default`).digest('hex');
   const directory = fingageBusinessDirectory();
   await fs.mkdir(directory, { recursive: true });
-  return path.join(directory, `${scopeHash}.json`);
+  return { filePath: path.join(directory, `${scopeHash}.json`), ownerId };
 }
 
-async function migrateLegacyFinGageBusinessSnapshot(filePath: string): Promise<void> {
+async function migrateLegacyFinGageBusinessSnapshot(filePath: string, ownerId: string): Promise<void> {
+  if (ownerId !== 'local') return;
   try {
     await fs.rename(fingageLegacyBusinessPath(), filePath);
   } catch (error) {
@@ -892,12 +893,12 @@ export function setupIpcHandlers() {
 
   registerIpcHandlers({
     'fingage:businessLoad': async () => {
-      const filePath = await fingageBusinessPath();
+      const { filePath, ownerId } = await fingageBusinessPath();
       try {
         return { snapshot: JSON.parse(await fs.readFile(filePath, 'utf8')) };
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-          await migrateLegacyFinGageBusinessSnapshot(filePath);
+          await migrateLegacyFinGageBusinessSnapshot(filePath, ownerId);
           try {
             return { snapshot: JSON.parse(await fs.readFile(filePath, 'utf8')) };
           } catch (migrationError) {
@@ -909,7 +910,7 @@ export function setupIpcHandlers() {
       }
     },
     'fingage:businessSave': async (_event, snapshot) => {
-      const filePath = await fingageBusinessPath();
+      const { filePath } = await fingageBusinessPath();
       const temporaryPath = `${filePath}.tmp`;
       await fs.writeFile(temporaryPath, JSON.stringify(snapshot, null, 2), 'utf8');
       await fs.rename(temporaryPath, filePath);
