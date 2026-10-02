@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { 
   INITIAL_STATS, 
   INITIAL_INVOICES, 
@@ -42,6 +42,7 @@ import { UpgradePlanModal } from './components/modals/UpgradePlanModal';
 import { ToastContainer } from './components/Toast';
 import type { ToastMessage } from './components/Toast';
 import { RowboatHostPanel } from './components/RowboatHostPanel';
+import { deriveOperatingStats } from './operatingStats';
 
 export default function App() {
   // Navigation State
@@ -57,6 +58,10 @@ export default function App() {
   const [deadlines, setDeadlines] = useState<TaxDeadline[]>(INITIAL_TAX_DEADLINES);
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile>(INITIAL_BUSINESS_PROFILE);
   const [businessLoaded, setBusinessLoaded] = useState(false);
+  const operatingStats = useMemo(
+    () => deriveOperatingStats(stats, { bills, inventoryItems, invoices, lowStockActions }),
+    [bills, inventoryItems, invoices, lowStockActions, stats],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -91,7 +96,7 @@ export default function App() {
     if (!businessLoaded) return;
     void window.ipc.invoke('fingage:businessSave', {
       profile: businessProfile,
-      stats,
+      stats: operatingStats,
       invoices,
       bills,
       inventoryItems,
@@ -101,7 +106,7 @@ export default function App() {
     }).catch((error) => {
       console.error('[fingage] failed to save business data:', error);
     });
-  }, [bills, businessLoaded, businessProfile, deadlines, employees, inventoryItems, invoices, lowStockActions, stats]);
+  }, [bills, businessLoaded, businessProfile, deadlines, employees, inventoryItems, invoices, lowStockActions, operatingStats]);
 
   // Modals States
   const [newItemModalOpen, setNewItemModalOpen] = useState(false);
@@ -135,11 +140,20 @@ export default function App() {
       const nextItems = [newItem, ...prev];
       return nextItems;
     });
-    setStats((prev) => ({
-      ...prev,
-      totalSkus: prev.totalSkus + 1,
-      totalInventoryItems: prev.totalInventoryItems + newItem.inStock,
-    }));
+    if (newItem.inStock <= newItem.threshold) {
+      setLowStockActions((prev) => [{
+        id: `alert-${newItem.id}`,
+        name: newItem.name,
+        sku: newItem.sku,
+        inStock: newItem.inStock,
+        threshold: newItem.threshold,
+        severity: newItem.inStock === 0 ? 'critical' : 'low',
+        category: newItem.category,
+        unitCost: newItem.unitPrice,
+        supplier: 'Unassigned supplier',
+        suggestedReorder: Math.max(newItem.threshold * 2 - newItem.inStock, newItem.threshold),
+      }, ...prev]);
+    }
     addToast('success', `Created inventory SKU "${newItem.name}" (#${newItem.sku})`);
   };
 
@@ -148,6 +162,9 @@ export default function App() {
   };
 
   const handleConfirmRestock = (actionItem: LowStockActionItem, quantity: number) => {
+    const restockedItem = inventoryItems.find((item) => item.sku === actionItem.sku);
+    const updatedStock = restockedItem ? restockedItem.inStock + quantity : actionItem.inStock + quantity;
+
     // Update inventory item stock
     setInventoryItems((prev) => {
       const nextItems = prev.map((item) => {
@@ -163,11 +180,15 @@ export default function App() {
       return nextItems;
     });
 
-    // Remove or lower low stock action
-    setLowStockActions((prev) => prev.filter((a) => a.id !== actionItem.id));
-    setStats((prev) => ({
-      ...prev,
-      lowStockAlertsCount: Math.max(0, prev.lowStockAlertsCount - 1),
+    setLowStockActions((prev) => prev.flatMap((action) => {
+      if (action.id !== actionItem.id) return [action];
+      if (updatedStock > action.threshold) return [];
+      return [{
+        ...action,
+        inStock: updatedStock,
+        severity: updatedStock === 0 ? 'critical' : 'low',
+        suggestedReorder: Math.max(action.threshold * 2 - updatedStock, action.threshold),
+      }];
     }));
 
     addToast(
@@ -216,10 +237,6 @@ export default function App() {
     setBills((prev) =>
       prev.map((b) => (b.id === billId ? { ...b, status: 'paid' } : b))
     );
-    setStats((prev) => ({
-      ...prev,
-      pendingBillsTotal: Math.max(0, prev.pendingBillsTotal - billToPay.amount),
-    }));
     addToast('success', `Settled bill for ${billToPay.vendor} ($${billToPay.amount.toLocaleString()})`);
   };
 
@@ -229,10 +246,6 @@ export default function App() {
       id: `bill-${Date.now()}`,
     };
     setBills((prev) => [newBill, ...prev]);
-    setStats((prev) => ({
-      ...prev,
-      pendingBillsTotal: prev.pendingBillsTotal + newBill.amount,
-    }));
     addToast('success', `Logged bill for ${newBill.vendor} ($${newBill.amount.toLocaleString()})`);
   };
 
@@ -273,7 +286,7 @@ export default function App() {
         <main className="flex-1 min-w-0 pb-16">
           {activeTab === 'overview' && (
             <OverviewScreen
-              stats={stats}
+              stats={operatingStats}
               invoices={invoices}
               bills={bills}
               setActiveTab={setActiveTab}
@@ -285,7 +298,7 @@ export default function App() {
 
           {activeTab === 'inventory' && (
             <InventoryScreen
-              stats={stats}
+              stats={operatingStats}
               items={inventoryItems}
               alerts={lowStockActions}
               onOpenNewItemModal={() => setNewItemModalOpen(true)}
@@ -297,7 +310,7 @@ export default function App() {
 
           {activeTab === 'payroll' && (
             <PayrollScreen
-              stats={stats}
+              stats={operatingStats}
               employees={employees}
               deadlines={deadlines}
               onRunPayroll={() => setRunPayrollModalOpen(true)}
@@ -311,7 +324,7 @@ export default function App() {
           {activeTab === 'income' && (
             <IncomeScreen
               invoices={invoices}
-              stats={stats}
+              stats={operatingStats}
               onSendReminder={handleSendReminderClick}
               onNewInvoice={handleNewInvoice}
               onMarkPaid={handleMarkInvoicePaid}
@@ -322,7 +335,7 @@ export default function App() {
           {activeTab === 'expenses' && (
             <ExpensesScreen
               bills={bills}
-              stats={stats}
+              stats={operatingStats}
               onPayBill={handlePayBill}
               onNewBill={handleNewBill}
               onExportBills={() => handleExportData('Accounts Payable & Bills')}
@@ -331,7 +344,7 @@ export default function App() {
 
           {activeTab === 'reports' && (
             <ReportsScreen
-              stats={stats}
+              stats={operatingStats}
               onExportReport={() => handleExportData('P&L Balance Statement')}
             />
           )}

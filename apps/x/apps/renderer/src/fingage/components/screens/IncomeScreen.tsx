@@ -18,6 +18,7 @@ interface IncomeScreenProps {
 
 export const IncomeScreen: React.FC<IncomeScreenProps> = ({
   invoices,
+  stats,
   onSendReminder,
   onNewInvoice,
   onMarkPaid,
@@ -66,8 +67,8 @@ export const IncomeScreen: React.FC<IncomeScreenProps> = ({
     setItemDescription('');
   };
 
-  const totalCollected = invoices.filter(i => i.status === 'paid').reduce((acc, curr) => acc + curr.amount, 45230);
-  const totalReceivables = invoices.filter(i => i.status !== 'paid').reduce((acc, curr) => acc + curr.amount, 0);
+  const totalCollected = stats.totalRevenue;
+  const totalReceivables = stats.expectedIncome;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-200">
@@ -268,8 +269,9 @@ export const IncomeScreen: React.FC<IncomeScreenProps> = ({
 
             <form onSubmit={handleCreateSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Client Entity</label>
+                <label htmlFor="invoice-client" className="block text-xs font-bold text-slate-700 mb-1">Client Entity</label>
                 <input
+                  id="invoice-client"
                   type="text"
                   required
                   value={client}
@@ -281,8 +283,9 @@ export const IncomeScreen: React.FC<IncomeScreenProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Amount ($)</label>
+                  <label htmlFor="invoice-amount" className="block text-xs font-bold text-slate-700 mb-1">Amount ($)</label>
                   <input
+                    id="invoice-amount"
                     type="number"
                     step="0.01"
                     required
@@ -293,8 +296,9 @@ export const IncomeScreen: React.FC<IncomeScreenProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Due Date</label>
+                  <label htmlFor="invoice-due-date" className="block text-xs font-bold text-slate-700 mb-1">Due Date</label>
                   <input
+                    id="invoice-due-date"
                     type="date"
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
@@ -304,8 +308,9 @@ export const IncomeScreen: React.FC<IncomeScreenProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Line Items / Scope</label>
+                <label htmlFor="invoice-line-items" className="block text-xs font-bold text-slate-700 mb-1">Line Items / Scope</label>
                 <textarea
+                  id="invoice-line-items"
                   value={itemDescription}
                   onChange={(e) => setItemDescription(e.target.value)}
                   placeholder="Service deliverables, consulting hours, milestone completion..."

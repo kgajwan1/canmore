@@ -1,8 +1,10 @@
-import { render, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 
 describe('FinGage persisted business data', () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     const snapshot = {
       profile: {
@@ -87,7 +89,7 @@ describe('FinGage persisted business data', () => {
       }),
       on: vi.fn(() => () => undefined),
       send: vi.fn(),
-    } as any;
+    } as unknown as typeof window.ipc;
   });
 
   it('hydrates employee and tax deadline records from the persisted business snapshot', async () => {
@@ -137,7 +139,7 @@ describe('FinGage persisted business data', () => {
       }),
       on: vi.fn(() => () => undefined),
       send: vi.fn(),
-    } as any;
+    } as unknown as typeof window.ipc;
 
     render(<App />);
 
@@ -152,6 +154,100 @@ describe('FinGage persisted business data', () => {
       expect(saveCall?.[1]).toMatchObject({
         profile: { businessName: 'My Business Ltd.' },
         inventoryItems: [expect.objectContaining({ id: 'legacy-inventory-1' })],
+      });
+    });
+  });
+
+  it('persists a newly created bill with recalculated payable totals', async () => {
+    const app = render(<App />);
+
+    await waitFor(() => {
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+    });
+
+    fireEvent.click(app.getAllByRole('button', { name: /^Expenses/ })[0]);
+    fireEvent.click(app.getByRole('button', { name: 'Add Bill' }));
+    fireEvent.change(app.getByLabelText('Vendor / Payee Name'), { target: { value: 'Aperture Labs' } });
+    fireEvent.change(app.getByLabelText('Amount ($)'), { target: { value: '125.50' } });
+    fireEvent.click(app.getByRole('button', { name: 'Record Bill' }));
+
+    await waitFor(() => {
+      const saveCalls = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([channel]) => channel === 'fingage:businessSave',
+      );
+      expect(saveCalls.at(-1)?.[1]).toMatchObject({
+        bills: [expect.objectContaining({ vendor: 'Aperture Labs', amount: 125.5, status: 'pending' })],
+        stats: expect.objectContaining({
+          pendingBillsTotal: 125.5,
+          pendingBillsCount: 1,
+          dueSoonBillsCount: 1,
+          expectedExpenses: 125.5,
+        }),
+      });
+    });
+  });
+
+  it('persists a low-stock SKU with a reorder alert', async () => {
+    const app = render(<App />);
+
+    await waitFor(() => {
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+    });
+
+    fireEvent.click(app.getAllByRole('button', { name: /^Inventory/ })[0]);
+    fireEvent.click(app.getByRole('button', { name: 'Add New SKU' }));
+    fireEvent.change(app.getByLabelText('Item Title / Name'), { target: { value: 'Low Stock Paper' } });
+    fireEvent.change(app.getByLabelText('SKU Number'), { target: { value: 'paper-low' } });
+    fireEvent.change(app.getByLabelText('Initial Stock'), { target: { value: '1' } });
+    fireEvent.change(app.getByLabelText('Min Threshold'), { target: { value: '3' } });
+    fireEvent.change(app.getByLabelText('Unit Cost ($)'), { target: { value: '7.50' } });
+    fireEvent.click(app.getByRole('button', { name: 'Catalog SKU' }));
+
+    await waitFor(() => {
+      const saveCalls = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([channel]) => channel === 'fingage:businessSave',
+      );
+      const snapshot = saveCalls.at(-1)?.[1];
+      expect(snapshot.inventoryItems).toContainEqual(
+        expect.objectContaining({ sku: 'PAPER-LOW', inStock: 1, threshold: 3 }),
+      );
+      expect(snapshot.lowStockActions).toContainEqual(
+        expect.objectContaining({ sku: 'PAPER-LOW', inStock: 1, threshold: 3, severity: 'low' }),
+      );
+      expect(snapshot.stats).toMatchObject({
+        totalInventoryItems: 11,
+        totalSkus: 2,
+        lowStockAlertsCount: 1,
+      });
+    });
+  });
+
+  it('persists a newly created invoice with recalculated receivables', async () => {
+    const app = render(<App />);
+
+    await waitFor(() => {
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+    });
+
+    fireEvent.click(app.getAllByRole('button', { name: /^Income/ })[0]);
+    fireEvent.click(app.getByRole('button', { name: 'Create Invoice' }));
+    fireEvent.change(app.getByLabelText('Client Entity'), { target: { value: 'Initech' } });
+    fireEvent.change(app.getByLabelText('Amount ($)'), { target: { value: '300' } });
+    fireEvent.change(app.getByLabelText('Line Items / Scope'), { target: { value: 'Consulting services' } });
+    fireEvent.click(app.getByRole('button', { name: 'Generate Invoice' }));
+
+    await waitFor(() => {
+      const saveCalls = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([channel]) => channel === 'fingage:businessSave',
+      );
+      const snapshot = saveCalls.at(-1)?.[1];
+      expect(snapshot.invoices).toContainEqual(
+        expect.objectContaining({ client: 'Initech', amount: 300, status: 'not_due' }),
+      );
+      expect(snapshot.stats).toMatchObject({
+        totalRevenue: 0,
+        expectedIncome: 300,
+        projectedProfit: 300,
       });
     });
   });
