@@ -251,8 +251,9 @@ export const ExpensesScreen: React.FC<ExpensesScreenProps> = ({
 
             <form onSubmit={handleAddSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Vendor / Payee Name</label>
+                <label htmlFor="bill-vendor" className="block text-xs font-bold text-slate-700 mb-1">Vendor / Payee Name</label>
                 <input
+                  id="bill-vendor"
                   type="text"
                   required
                   value={vendor}
@@ -264,8 +265,9 @@ export const ExpensesScreen: React.FC<ExpensesScreenProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Category</label>
+                  <label htmlFor="bill-category" className="block text-xs font-bold text-slate-700 mb-1">Category</label>
                   <select
+                    id="bill-category"
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                     className="w-full p-2.5 text-xs border border-slate-200 rounded-xl focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
@@ -278,8 +280,9 @@ export const ExpensesScreen: React.FC<ExpensesScreenProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Amount ($)</label>
+                  <label htmlFor="bill-amount" className="block text-xs font-bold text-slate-700 mb-1">Amount ($)</label>
                   <input
+                    id="bill-amount"
                     type="number"
                     step="0.01"
                     required
@@ -292,8 +295,9 @@ export const ExpensesScreen: React.FC<ExpensesScreenProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Due Date</label>
+                <label htmlFor="bill-due-date" className="block text-xs font-bold text-slate-700 mb-1">Due Date</label>
                 <input
+                  id="bill-due-date"
                   type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}

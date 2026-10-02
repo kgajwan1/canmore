@@ -337,7 +337,7 @@ Task 4 should be completed as four small PRs so each stage is reviewable and the
 
 **Status:** Complete.
 
-### PR 2 — Operating Ledger Persistence
+### PR 2 — Operating Ledger Persistence (Complete)
 
 **Goal:** persist the business records a user sees in daily operations.
 
@@ -348,6 +348,8 @@ Task 4 should be completed as four small PRs so each stage is reviewable and the
 - summary stats derived from persisted records
 
 **Demo proof:** inventory, bills, and invoice screens remain stable after reload and do not reset to mock data.
+
+**Status:** Complete.
 
 ### PR 3 — Payroll and Tax Persistence
 

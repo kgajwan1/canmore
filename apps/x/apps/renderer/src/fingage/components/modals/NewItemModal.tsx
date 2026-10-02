@@ -74,8 +74,9 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Item Title / Name</label>
+            <label htmlFor="inventory-item-name" className="block text-xs font-bold text-slate-700 mb-1">Item Title / Name</label>
             <input
+              id="inventory-item-name"
               type="text"
               required
               value={name}
@@ -87,8 +88,9 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">SKU Number</label>
+              <label htmlFor="inventory-item-sku" className="block text-xs font-bold text-slate-700 mb-1">SKU Number</label>
               <input
+                id="inventory-item-sku"
                 type="text"
                 required
                 value={sku}
@@ -98,8 +100,9 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Category</label>
+              <label htmlFor="inventory-item-category" className="block text-xs font-bold text-slate-700 mb-1">Category</label>
               <select
+                id="inventory-item-category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as InventoryItem['category'])}
                 className="w-full p-2.5 text-xs border border-slate-200 rounded-xl focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
@@ -115,8 +118,9 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Initial Stock</label>
+              <label htmlFor="inventory-item-stock" className="block text-xs font-bold text-slate-700 mb-1">Initial Stock</label>
               <input
+                id="inventory-item-stock"
                 type="number"
                 min="0"
                 required
@@ -126,8 +130,9 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Min Threshold</label>
+              <label htmlFor="inventory-item-threshold" className="block text-xs font-bold text-slate-700 mb-1">Min Threshold</label>
               <input
+                id="inventory-item-threshold"
                 type="number"
                 min="1"
                 required
@@ -137,8 +142,9 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Unit Cost ($)</label>
+              <label htmlFor="inventory-item-cost" className="block text-xs font-bold text-slate-700 mb-1">Unit Cost ($)</label>
               <input
+                id="inventory-item-cost"
                 type="number"
                 step="0.01"
                 min="0"
