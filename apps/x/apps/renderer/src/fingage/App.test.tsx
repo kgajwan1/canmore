@@ -251,4 +251,76 @@ describe('FinGage persisted business data', () => {
       });
     });
   });
+
+  it('normalizes partial persisted snapshots instead of storing undefined ledger records', async () => {
+    window.ipc = {
+      invoke: vi.fn(async (channel: string) => {
+        if (channel === 'fingage:businessLoad') {
+          return {
+            snapshot: {
+              profile: {
+                businessName: 'Northwind Studio',
+                taxId: 'EIN 12-3456789',
+                billingEmail: 'finance@northwind.example',
+                currency: 'USD ($)',
+                autoSync: true,
+                emailAlerts: true,
+              },
+              stats: {
+                totalRevenue: 1200,
+                revenueGrowthPct: 8,
+                pendingBillsTotal: 0,
+                pendingBillsCount: 0,
+                dueSoonBillsCount: 0,
+                expectedIncome: 0,
+                expectedExpenses: 0,
+                projectedProfit: 0,
+                totalInventoryItems: 0,
+                totalSkus: 0,
+                lowStockAlertsCount: 0,
+                totalMonthlyPayroll: 0,
+                totalTaxesWithheld: 0,
+                ytdTaxContributions: 0,
+                annualTaxEstimate: 0,
+              },
+              inventoryItems: [{
+                id: 'inv-legacy',
+                name: 'Legacy Notebook',
+                sku: 'LEGACY-1',
+                category: 'Office Supplies',
+                inStock: 5,
+                threshold: 2,
+                unitPrice: 6,
+                iconType: 'edit',
+                lastRestocked: 'Yesterday',
+              }],
+            },
+          };
+        }
+        if (channel === 'fingage:businessSave') return { success: true };
+        if (channel === 'fingage:inventoryLoad') return { items: [] };
+        throw new Error(`Unhandled IPC call: ${channel}`);
+      }),
+      on: vi.fn(() => () => undefined),
+      send: vi.fn(),
+    } as unknown as typeof window.ipc;
+
+    render(<App />);
+
+    await waitFor(() => {
+      const saveCall = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.find(
+        ([channel]) => channel === 'fingage:businessSave',
+      );
+      expect(saveCall?.[1]).toMatchObject({
+        profile: expect.objectContaining({ businessName: 'Northwind Studio' }),
+        invoices: expect.any(Array),
+        bills: expect.any(Array),
+        lowStockActions: expect.any(Array),
+        employees: expect.any(Array),
+        deadlines: expect.any(Array),
+      });
+      expect(saveCall?.[1].invoices).not.toBe(undefined);
+      expect(saveCall?.[1].bills).not.toBe(undefined);
+    });
+  });
 });

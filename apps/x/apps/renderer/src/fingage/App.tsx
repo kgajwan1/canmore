@@ -44,6 +44,30 @@ import type { ToastMessage } from './components/Toast';
 import { RowboatHostPanel } from './components/RowboatHostPanel';
 import { deriveOperatingStats } from './operatingStats';
 
+function normalizeBusinessSnapshot(snapshot: Partial<{
+  profile: BusinessProfile;
+  stats: BusinessStats;
+  invoices: InvoiceItem[];
+  bills: BillItem[];
+  inventoryItems: InventoryItem[];
+  lowStockActions: LowStockActionItem[];
+  employees: EmployeePayroll[];
+  deadlines: TaxDeadline[];
+}> | null | undefined) {
+  const safeSnapshot = snapshot ?? {};
+
+  return {
+    profile: safeSnapshot.profile ?? INITIAL_BUSINESS_PROFILE,
+    stats: safeSnapshot.stats ?? INITIAL_STATS,
+    invoices: Array.isArray(safeSnapshot.invoices) ? safeSnapshot.invoices : INITIAL_INVOICES,
+    bills: Array.isArray(safeSnapshot.bills) ? safeSnapshot.bills : INITIAL_BILLS,
+    inventoryItems: Array.isArray(safeSnapshot.inventoryItems) ? safeSnapshot.inventoryItems : INITIAL_MOST_USED_ITEMS,
+    lowStockActions: Array.isArray(safeSnapshot.lowStockActions) ? safeSnapshot.lowStockActions : INITIAL_LOW_STOCK_ALERTS,
+    employees: Array.isArray(safeSnapshot.employees) ? safeSnapshot.employees : INITIAL_EMPLOYEES,
+    deadlines: Array.isArray(safeSnapshot.deadlines) ? safeSnapshot.deadlines : INITIAL_TAX_DEADLINES,
+  };
+}
+
 export default function App() {
   // Navigation State
   const [activeTab, setActiveTab] = useState<TabType>('overview');
@@ -68,14 +92,15 @@ export default function App() {
     void window.ipc.invoke('fingage:businessLoad', null).then(async ({ snapshot }) => {
       if (cancelled) return;
       if (snapshot) {
-        if (snapshot.profile) setBusinessProfile(snapshot.profile);
-        setStats(snapshot.stats);
-        setInvoices(snapshot.invoices);
-        setBills(snapshot.bills);
-        setInventoryItems(snapshot.inventoryItems);
-        setLowStockActions(snapshot.lowStockActions);
-        setEmployees(snapshot.employees);
-        setDeadlines(snapshot.deadlines);
+        const normalized = normalizeBusinessSnapshot(snapshot);
+        setBusinessProfile(normalized.profile);
+        setStats(normalized.stats);
+        setInvoices(normalized.invoices);
+        setBills(normalized.bills);
+        setInventoryItems(normalized.inventoryItems);
+        setLowStockActions(normalized.lowStockActions);
+        setEmployees(normalized.employees);
+        setDeadlines(normalized.deadlines);
         setBusinessLoaded(true);
         return;
       }
