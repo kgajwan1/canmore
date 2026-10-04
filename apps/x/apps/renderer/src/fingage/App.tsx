@@ -82,6 +82,7 @@ export default function App() {
   const [deadlines, setDeadlines] = useState<TaxDeadline[]>(INITIAL_TAX_DEADLINES);
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile>(INITIAL_BUSINESS_PROFILE);
   const [businessLoaded, setBusinessLoaded] = useState(false);
+  const [persistenceIssue, setPersistenceIssue] = useState<string | null>(null);
   const operatingStats = useMemo(
     () => deriveOperatingStats(stats, { bills, inventoryItems, invoices, lowStockActions }),
     [bills, inventoryItems, invoices, lowStockActions, stats],
@@ -110,6 +111,7 @@ export default function App() {
       setBusinessLoaded(true);
     }).catch((error) => {
       console.error('[fingage] failed to load business data:', error);
+      setPersistenceIssue('Saved FinGage records could not be loaded. Changes made in this session may not be retained.');
       setBusinessLoaded(true);
     });
     return () => {
@@ -128,8 +130,11 @@ export default function App() {
       lowStockActions,
       employees,
       deadlines,
+    }).then(() => {
+      setPersistenceIssue(null);
     }).catch((error) => {
       console.error('[fingage] failed to save business data:', error);
+      setPersistenceIssue('FinGage could not save your latest changes. Keep the app open and retry after resolving the issue.');
     });
   }, [bills, businessLoaded, businessProfile, deadlines, employees, inventoryItems, invoices, lowStockActions, operatingStats]);
 
@@ -276,7 +281,7 @@ export default function App() {
 
   // Payroll Handlers
   const handleRunPayrollConfirm = () => {
-    addToast('success', 'Direct deposit batch confirmed and transmitted to financial institution.');
+    addToast('info', 'Payroll is recorded in this local demo only. No direct deposit or tax filing was submitted.');
   };
 
   const handleViewPayStub = (employee: EmployeePayroll) => {
@@ -285,7 +290,7 @@ export default function App() {
 
   // Global Actions & Exports
   const handleExportData = (type: string) => {
-    addToast('info', `Exporting ${type} report to CSV/PDF download...`);
+    addToast('info', `${type} export is not available in this demo. Your records remain stored locally; see the demo guide for backup guidance.`);
   };
 
   return (
@@ -296,6 +301,22 @@ export default function App() {
         onTabChange={setActiveTab}
         onOpenUpgradeModal={() => setUpgradePlanModalOpen(true)}
       />
+
+      <div className="w-full max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 pt-5">
+        {persistenceIssue ? (
+          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+            {persistenceIssue}
+          </p>
+        ) : businessLoaded ? (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
+            Demo mode: records are saved locally on this device. Exports, bank transfers, direct deposits, and tax filings are not available.
+          </p>
+        ) : (
+          <p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-medium text-slate-600">
+            Loading saved FinGage records…
+          </p>
+        )}
+      </div>
 
       {/* Main Container Layout */}
       <div className="flex-1 flex w-full max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 py-8 gap-8">
@@ -342,7 +363,7 @@ export default function App() {
               onExportTaxForms={() => handleExportData('IRS Form 941 Tax Forms')}
               onViewPayStub={handleViewPayStub}
               onViewAllPayStubs={() => addToast('info', 'Viewing all employee records.')}
-              onConfigureAutoPay={() => addToast('success', 'Automated IRS & State tax auto-filing configured.')}
+              onConfigureAutoPay={() => addToast('info', 'Automatic tax filing is not available in this demo. Review deadlines with a qualified tax professional.')}
             />
           )}
 

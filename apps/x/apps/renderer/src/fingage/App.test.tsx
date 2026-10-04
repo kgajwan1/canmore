@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 
 describe('FinGage persisted business data', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
   beforeEach(() => {
     const snapshot = {
@@ -93,11 +96,13 @@ describe('FinGage persisted business data', () => {
   });
 
   it('hydrates employee and tax deadline records from the persisted business snapshot', async () => {
-    render(<App />);
+    const app = render(<App />);
 
     await waitFor(() => {
       expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
     });
+
+    expect(app.getByText(/Demo mode: records are saved locally on this device/)).toBeInTheDocument();
 
     await waitFor(() => {
       const saveCall = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.find(
@@ -113,6 +118,22 @@ describe('FinGage persisted business data', () => {
         ],
       });
     });
+  });
+
+  it('shows a persistence warning when saved records cannot be loaded', async () => {
+    window.ipc = {
+      invoke: vi.fn(async (channel: string) => {
+        if (channel === 'fingage:businessLoad') throw new Error('disk unavailable');
+        throw new Error(`Unhandled IPC call: ${channel}`);
+      }),
+      on: vi.fn(() => () => undefined),
+      send: vi.fn(),
+    } as unknown as typeof window.ipc;
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const app = render(<App />);
+
+    expect(await app.findByRole('alert')).toHaveTextContent('Saved FinGage records could not be loaded');
   });
 
   it('uses the default profile and migrates legacy inventory when no snapshot exists', async () => {

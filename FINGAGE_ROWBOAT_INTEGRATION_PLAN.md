@@ -369,6 +369,8 @@ Task 4 should be completed as four small PRs so each stage is reviewable and the
 
 **Goal:** make the app safe to show to people and easy to operate without confusion.
 
+**Status:** In progress. See the [demo guide](docs/fingage-demo-guide.md) for backup, restore, limitations, and QA steps.
+
 **Scope:**
 - empty-state and validation messaging
 - backup/restore notes
