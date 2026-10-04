@@ -131,10 +131,10 @@ export default function App() {
       employees,
       deadlines,
     }).then(() => {
-      setPersistenceIssue(null);
+      setPersistenceIssue((currentIssue) => currentIssue?.startsWith('FinGage could not save') ? null : currentIssue);
     }).catch((error) => {
       console.error('[fingage] failed to save business data:', error);
-      setPersistenceIssue('FinGage could not save your latest changes. Keep the app open and retry after resolving the issue.');
+      setPersistenceIssue((currentIssue) => currentIssue ?? 'FinGage could not save your latest changes. Keep the app open and retry after resolving the issue.');
     });
   }, [bills, businessLoaded, businessProfile, deadlines, employees, inventoryItems, invoices, lowStockActions, operatingStats]);
 

@@ -124,6 +124,7 @@ describe('FinGage persisted business data', () => {
     window.ipc = {
       invoke: vi.fn(async (channel: string) => {
         if (channel === 'fingage:businessLoad') throw new Error('disk unavailable');
+        if (channel === 'fingage:businessSave') return { success: true };
         throw new Error(`Unhandled IPC call: ${channel}`);
       }),
       on: vi.fn(() => () => undefined),
