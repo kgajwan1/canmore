@@ -33,6 +33,7 @@ export const IncomeScreen: React.FC<IncomeScreenProps> = ({
   const [amount, setAmount] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [itemDescription, setItemDescription] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
 
   const filteredInvoices = invoices.filter(inv => {
     const matchesFilter = 
@@ -46,12 +47,17 @@ export const IncomeScreen: React.FC<IncomeScreenProps> = ({
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!client || !amount) return;
+    const parsedAmount = Number(amount);
+    if (!client.trim() || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setFormError('Enter a client name and an invoice amount greater than $0.');
+      return;
+    }
+    setFormError(null);
 
     onNewInvoice({
-      client,
-      initial: client.charAt(0).toUpperCase(),
-      amount: parseFloat(amount) || 0,
+      client: client.trim(),
+      initial: client.trim().charAt(0).toUpperCase(),
+      amount: parsedAmount,
       dueDateText: `Due on ${dueDate || 'Sept 15'}`,
       dueDate: dueDate || '2026-09-15',
       isOverdue: false,
@@ -99,7 +105,10 @@ export const IncomeScreen: React.FC<IncomeScreenProps> = ({
             <span>Export Invoices</span>
           </button>
           <button
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => {
+              setFormError(null);
+              setShowCreateModal(true);
+            }}
             className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 text-xs font-bold transition-colors shadow-md shadow-indigo-100 cursor-pointer"
           >
             <Plus size={15} />
@@ -256,6 +265,13 @@ export const IncomeScreen: React.FC<IncomeScreenProps> = ({
                   </td>
                 </tr>
               ))}
+              {filteredInvoices.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-5 py-10 text-center text-xs font-medium text-slate-500">
+                    No invoices match this view. Create an invoice or clear the current filters.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -269,6 +285,11 @@ export const IncomeScreen: React.FC<IncomeScreenProps> = ({
             <p className="text-xs text-slate-500 mb-5">Draft and issue an invoice to bill for commercial deliverables.</p>
 
             <form onSubmit={handleCreateSubmit} className="space-y-4">
+              {formError && (
+                <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  {formError}
+                </p>
+              )}
               <div>
                 <label htmlFor="invoice-client" className="block text-xs font-bold text-slate-700 mb-1">Client Entity</label>
                 <input
@@ -289,6 +310,7 @@ export const IncomeScreen: React.FC<IncomeScreenProps> = ({
                     id="invoice-amount"
                     type="number"
                     step="0.01"
+                    min="0.01"
                     required
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}

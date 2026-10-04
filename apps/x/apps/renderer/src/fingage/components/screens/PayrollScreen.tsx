@@ -63,7 +63,7 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = ({
             Payroll &amp; Tax Escrow
           </h1>
           <p className="text-sm md:text-base text-slate-500 mt-1">
-            Execute direct deposit disbursements, audit pay stubs, and file statutory taxes.
+Review recorded payroll, pay-stub details, and tax deadlines for this local demo.
           </p>
         </div>
 
@@ -247,7 +247,7 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = ({
               onClick={onViewAllPayStubs}
               className="text-indigo-600 text-xs font-bold hover:text-indigo-800 flex items-center gap-1.5 cursor-pointer"
             >
-              <span>Download Full PDF Package</span>
+              <span>View all employee records</span>
               <ArrowRight size={13} />
             </button>
           </div>
@@ -263,10 +263,10 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = ({
               </div>
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  Tax Escrow &amp; Deadlines
+                  Tax Estimates &amp; Deadlines
                 </h2>
                 <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">
-                  IRS Compliance
+                  Planning only
                 </span>
               </div>
             </div>
@@ -336,18 +336,18 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = ({
             <div className="flex items-center gap-2 mb-2">
               <ShieldCheck size={18} className="text-indigo-400" />
               <h3 className="text-base font-bold text-white">
-                Automated IRS 941 Filing
+                Tax Filing Unavailable
               </h3>
             </div>
             <p className="text-xs text-slate-300 mb-5 leading-relaxed font-medium">
-              Lock in scheduled direct deposit settlement and automated state tax agency transmissions.
+              Review deadlines and tax estimates here, then work with your payroll provider or tax professional to submit filings.
             </p>
             <button
               id="configure-autopay-btn"
               onClick={onConfigureAutoPay}
               className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
             >
-              Configure Automated Filing
+              Review Filing Limitations
             </button>
           </div>
         </div>

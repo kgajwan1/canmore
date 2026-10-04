@@ -74,7 +74,7 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
             Company Profile &amp; Settings
           </h1>
           <p className="text-sm md:text-base text-slate-500 mt-1">
-            Manage your corporate entity details, subscription tier, and automated compliance policies.
+            Manage locally saved business details and demo preferences.
           </p>
         </div>
 
@@ -175,15 +175,15 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
                 <Bell size={16} />
               </div>
               <h2 className="text-lg font-bold text-slate-900">
-                Automated Alerts &amp; Compliance Sync
+                Local Demo Preferences
               </h2>
             </div>
 
             <div className="space-y-3 text-xs">
               <label className="flex items-center justify-between p-4 rounded-2xl border border-slate-200/80 bg-slate-50/60 hover:bg-slate-50 cursor-pointer transition-colors">
                 <div>
-                  <span className="font-bold text-slate-900 block text-xs">Critical Low Stock Alerts</span>
-                  <span className="text-[11px] text-slate-500 mt-0.5 block">Immediate notifications when items fall below inventory reorder threshold</span>
+                  <span className="font-bold text-slate-900 block text-xs">Low-Stock Preference</span>
+                  <span className="text-[11px] text-slate-500 mt-0.5 block">Save this local preference; notification delivery is not yet available</span>
                 </div>
                 <input 
                   type="checkbox" 
@@ -195,8 +195,8 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
 
               <label className="flex items-center justify-between p-4 rounded-2xl border border-slate-200/80 bg-slate-50/60 hover:bg-slate-50 cursor-pointer transition-colors">
                 <div>
-                  <span className="font-bold text-slate-900 block text-xs">Automatic Tax Form Filing (Form 941 / FUTA)</span>
-                  <span className="text-[11px] text-slate-500 mt-0.5 block">Pre-fill quarterly payroll return summaries with direct state submission</span>
+                  <span className="font-bold text-slate-900 block text-xs">Tax Planning Preference</span>
+                  <span className="text-[11px] text-slate-500 mt-0.5 block">Save a local preference; tax preparation and filing are not available</span>
                 </div>
                 <input 
                   type="checkbox" 
@@ -214,7 +214,7 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
           <div className="bg-slate-900 text-white rounded-3xl p-7 border border-slate-800 shadow-md">
             <div className="flex justify-between items-start mb-4">
               <div>
-                <span className="text-[10px] uppercase tracking-widest font-bold text-indigo-400">Current Plan</span>
+                <span className="text-[10px] uppercase tracking-widest font-bold text-indigo-400">Demo Plan Preview</span>
                 <h3 className="text-2xl font-bold text-white mt-1">Growth Tier</h3>
               </div>
               <span className="px-2.5 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold rounded-full">

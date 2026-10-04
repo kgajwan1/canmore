@@ -53,13 +53,13 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({
             <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold rounded-full uppercase tracking-wider">
               Financial Overview
             </span>
-            <span className="text-xs text-slate-400 font-medium">Real-time sync active</span>
+            <span className="text-xs text-slate-400 font-medium">Local records</span>
           </div>
           <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-slate-900">
             Executive Ledger &amp; Cash Flow
           </h1>
           <p className="text-sm md:text-base text-slate-500 mt-1">
-            Real-time balance, outstanding receivables, and current operational liabilities.
+            Saved balance, outstanding receivables, and current operational liabilities.
           </p>
         </div>
 

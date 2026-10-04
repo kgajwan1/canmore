@@ -110,7 +110,7 @@ export const RunPayrollModal: React.FC<RunPayrollModalProps> = ({
                 className="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl font-bold text-xs hover:bg-indigo-700 flex items-center justify-center gap-2 shadow-md shadow-indigo-100 cursor-pointer"
               >
                 <CreditCard size={15} />
-                <span>Confirm &amp; Disburse</span>
+                <span>Record Demo Payroll</span>
               </button>
             </div>
           </div>
@@ -119,8 +119,8 @@ export const RunPayrollModal: React.FC<RunPayrollModalProps> = ({
         {step === 'processing' && (
           <div className="py-12 text-center space-y-4">
             <div className="w-12 h-12 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
-            <h4 className="text-lg font-bold text-slate-900">Transmitting Direct Deposits...</h4>
-            <p className="text-xs text-slate-500 font-medium">Encrypting ACH payload and securing federal tax escrow withholdings</p>
+            <h4 className="text-lg font-bold text-slate-900">Recording Demo Payroll...</h4>
+            <p className="text-xs text-slate-500 font-medium">Updating the local demonstration record only</p>
           </div>
         )}
 
@@ -129,9 +129,9 @@ export const RunPayrollModal: React.FC<RunPayrollModalProps> = ({
             <div className="w-12 h-12 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-2xl flex items-center justify-center mx-auto shadow-sm">
               <CheckCircle2 size={26} />
             </div>
-            <h4 className="text-xl font-bold text-slate-900">Payroll Successfully Disbursed!</h4>
+            <h4 className="text-xl font-bold text-slate-900">Demo Payroll Recorded</h4>
             <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
-              ${(stats.totalMonthlyPayroll - stats.totalTaxesWithheld).toLocaleString('en-US', { minimumFractionDigits: 2 })} has been scheduled for transmission to {employees.length} team members. Automated Form 941 tax escrow created.
+              ${(stats.totalMonthlyPayroll - stats.totalTaxesWithheld).toLocaleString('en-US', { minimumFractionDigits: 2 })} is shown for {employees.length} team members in this local demo. No payment or tax filing was submitted.
             </p>
             <div className="pt-3">
               <button

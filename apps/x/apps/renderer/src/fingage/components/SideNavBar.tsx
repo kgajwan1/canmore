@@ -172,7 +172,7 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
             </span>
           </div>
           <p className="text-[11px] text-slate-300 font-medium leading-relaxed">
-            Real-time ACH &amp; automated ledger sync active.
+            Local demo records are ready for review.
           </p>
         </div>
       </div>

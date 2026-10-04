@@ -35,7 +35,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
         <div>
           <div className="flex items-center gap-2 mb-1.5">
             <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold rounded-full uppercase tracking-wider">
-              GAAP &amp; Accrual Accounting
+              Demo Financial Summary
             </span>
             <span className="text-xs text-slate-400 font-medium">Financial auditing</span>
           </div>
@@ -43,7 +43,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
             Financial Statement &amp; P&amp;L
           </h1>
           <p className="text-sm md:text-base text-slate-500 mt-1">
-            Profit &amp; Loss statements, cash flow analytics, and operational margin breakdowns.
+            Illustrative profit-and-loss presentation for the current demo data; not an audited financial statement.
           </p>
         </div>
 
@@ -113,14 +113,14 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
       <section className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
           <div>
-            <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-widest">Audited Statement</span>
+            <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-widest">Illustrative Statement</span>
             <h3 className="text-xl font-bold text-slate-900">
               Consolidated Statement of Operations
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">Period: August 1 – August 27, 2026 (USD Accrual)</p>
           </div>
           <span className="text-xs font-bold px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full flex items-center gap-1.5">
-            <FileCheck size={14} /> GAAP Compliant
+            <FileCheck size={14} /> Demo data
           </span>
         </div>
 

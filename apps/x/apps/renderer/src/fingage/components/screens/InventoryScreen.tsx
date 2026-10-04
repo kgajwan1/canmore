@@ -75,7 +75,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold rounded-full uppercase tracking-wider">
               Asset Tracking
             </span>
-            <span className="text-xs text-slate-400 font-medium">Auto-reorder telemetry</span>
+            <span className="text-xs text-slate-400 font-medium">Local stock tracking</span>
           </div>
           <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-slate-900">
             Inventory &amp; Warehousing
@@ -280,7 +280,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
               <span className="font-medium">Showing {filteredItems.length} warehouse items</span>
               <span className="flex items-center gap-1.5 text-emerald-700 font-bold">
-                <CheckCircle size={14} /> Buffer Synchronization Active
+                <CheckCircle size={14} /> Saved locally
               </span>
             </div>
           </div>

@@ -435,7 +435,7 @@ export default function App() {
         isOpen={!!payStubModalEmployee}
         onClose={() => setPayStubModalEmployee(null)}
         onPrintOrDownload={() => {
-          addToast('success', `Downloaded PDF paystub for ${payStubModalEmployee?.name}`);
+          addToast('info', `Pay-stub downloads are not available in this demo. No file was created for ${payStubModalEmployee?.name}.`);
           setPayStubModalEmployee(null);
         }}
       />

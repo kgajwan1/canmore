@@ -273,6 +273,22 @@ describe('FinGage persisted business data', () => {
     });
   });
 
+  it('shows validation feedback instead of creating an invoice with a blank client', async () => {
+    const app = render(<App />);
+
+    await waitFor(() => {
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+    });
+
+    fireEvent.click(app.getAllByRole('button', { name: /^Income/ })[0]);
+    fireEvent.click(app.getByRole('button', { name: 'Create Invoice' }));
+    fireEvent.change(app.getByLabelText('Client Entity'), { target: { value: '   ' } });
+    fireEvent.change(app.getByLabelText('Amount ($)'), { target: { value: '300' } });
+    fireEvent.click(app.getByRole('button', { name: 'Generate Invoice' }));
+
+    expect(await app.findByRole('alert')).toHaveTextContent('Enter a client name and an invoice amount greater than $0.');
+  });
+
   it('normalizes partial persisted snapshots instead of storing undefined ledger records', async () => {
     window.ipc = {
       invoke: vi.fn(async (channel: string) => {

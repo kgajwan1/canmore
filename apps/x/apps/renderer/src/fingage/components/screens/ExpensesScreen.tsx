@@ -33,6 +33,7 @@ export const ExpensesScreen: React.FC<ExpensesScreenProps> = ({
   const [category, setCategory] = useState('Software & SaaS');
   const [amount, setAmount] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
 
   const filteredBills = bills.filter(bill => {
     const matchesFilter = 
@@ -46,12 +47,17 @@ export const ExpensesScreen: React.FC<ExpensesScreenProps> = ({
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vendor || !amount) return;
+    const parsedAmount = Number(amount);
+    if (!vendor.trim() || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setFormError('Enter a vendor name and a bill amount greater than $0.');
+      return;
+    }
+    setFormError(null);
 
     onNewBill({
-      vendor,
+      vendor: vendor.trim(),
       category,
-      amount: parseFloat(amount) || 0,
+      amount: parsedAmount,
       dueDate: dueDate || '2026-09-10',
       isDueSoon: true,
       status: 'pending',
@@ -91,7 +97,10 @@ export const ExpensesScreen: React.FC<ExpensesScreenProps> = ({
             <span>Export Payables</span>
           </button>
           <button
-            onClick={() => setShowAddModal(true)}
+            onClick={() => {
+              setFormError(null);
+              setShowAddModal(true);
+            }}
             className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 text-xs font-bold transition-colors shadow-md shadow-indigo-100 cursor-pointer"
           >
             <Plus size={15} />
@@ -227,7 +236,7 @@ export const ExpensesScreen: React.FC<ExpensesScreenProps> = ({
                         onClick={() => onPayBill(bill.id)}
                         className="px-3 py-1.5 bg-slate-900 text-white hover:bg-black rounded-xl text-xs font-bold shadow-xs cursor-pointer"
                       >
-                        Disburse
+                        Mark Paid
                       </button>
                     ) : (
                       <span className="text-xs text-emerald-700 font-bold flex items-center justify-end gap-1">
@@ -237,6 +246,13 @@ export const ExpensesScreen: React.FC<ExpensesScreenProps> = ({
                   </td>
                 </tr>
               ))}
+              {filteredBills.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-5 py-10 text-center text-xs font-medium text-slate-500">
+                    No bills match this view. Add a bill or clear the current filters.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -250,6 +266,11 @@ export const ExpensesScreen: React.FC<ExpensesScreenProps> = ({
             <p className="text-xs text-slate-500 mb-5">Record a vendor expense or recurring subscription.</p>
 
             <form onSubmit={handleAddSubmit} className="space-y-4">
+              {formError && (
+                <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  {formError}
+                </p>
+              )}
               <div>
                 <label htmlFor="bill-vendor" className="block text-xs font-bold text-slate-700 mb-1">Vendor / Payee Name</label>
                 <input
@@ -285,6 +306,7 @@ export const ExpensesScreen: React.FC<ExpensesScreenProps> = ({
                     id="bill-amount"
                     type="number"
                     step="0.01"
+                    min="0.01"
                     required
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
