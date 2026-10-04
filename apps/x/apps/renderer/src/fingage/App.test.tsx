@@ -244,6 +244,46 @@ describe('FinGage persisted business data', () => {
     });
   });
 
+  it('records a restock order before increasing the displayed inventory on receipt', async () => {
+    const app = render(<App />);
+
+    await waitFor(() => {
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+    });
+
+    fireEvent.click(app.getAllByRole('button', { name: /^Inventory/ })[0]);
+    fireEvent.click(app.getByRole('button', { name: 'Add New SKU' }));
+    fireEvent.change(app.getByLabelText('Item Title / Name'), { target: { value: 'Restock Paper' } });
+    fireEvent.change(app.getByLabelText('SKU Number'), { target: { value: 'restock-paper' } });
+    fireEvent.change(app.getByLabelText('Initial Stock'), { target: { value: '1' } });
+    fireEvent.change(app.getByLabelText('Min Threshold'), { target: { value: '3' } });
+    fireEvent.change(app.getByLabelText('Unit Cost ($)'), { target: { value: '7.50' } });
+    fireEvent.click(app.getByRole('button', { name: 'Catalog SKU' }));
+
+    fireEvent.click(app.getByRole('button', { name: 'Generate Restock PO' }));
+    fireEvent.click(app.getByRole('button', { name: 'Confirm Purchase PO' }));
+
+    await waitFor(() => {
+      const saveCalls = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([channel]) => channel === 'fingage:businessSave',
+      );
+      const snapshot = saveCalls.at(-1)?.[1];
+      expect(snapshot.inventoryItems).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', inStock: 1 }));
+      expect(snapshot.restockOrders).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', quantity: 5, status: 'ordered' }));
+    });
+
+    fireEvent.click(app.getByRole('button', { name: 'Receive into inventory' }));
+
+    await waitFor(() => {
+      const saveCalls = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([channel]) => channel === 'fingage:businessSave',
+      );
+      const snapshot = saveCalls.at(-1)?.[1];
+      expect(snapshot.inventoryItems).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', inStock: 6 }));
+      expect(snapshot.restockOrders).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', status: 'received' }));
+    });
+  });
+
   it('persists a newly created invoice with recalculated receivables', async () => {
     const app = render(<App />);
 

@@ -175,6 +175,12 @@ const FinGageBusinessSnapshotSchema = z.object({
     severity: z.enum(['critical', 'low']), category: z.string().min(1), unitCost: z.number().nonnegative(),
     supplier: z.string().min(1), suggestedReorder: z.number().int().positive(),
   })),
+  restockOrders: z.array(z.object({
+    id: z.string().min(1), sku: z.string().min(1), itemName: z.string().min(1), supplier: z.string().min(1),
+    quantity: z.number().int().positive(), unitCost: z.number().nonnegative(),
+    shippingMethod: z.enum(['Standard Ground', 'Expedited Freight']), status: z.enum(['ordered', 'received', 'cancelled']),
+    orderedAt: z.string().min(1), receivedAt: z.string().min(1).optional(),
+  })).optional(),
   invoices: z.array(z.object({
     id: z.string().min(1), client: z.string().min(1), initial: z.string().min(1), amount: z.number().nonnegative(),
     dueDateText: z.string(), dueDate: z.string().min(1), isOverdue: z.boolean(),

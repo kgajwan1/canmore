@@ -17,6 +17,7 @@ import type {
   BillItem, 
   InventoryItem, 
   LowStockActionItem, 
+  RestockOrder,
   EmployeePayroll, 
   TaxDeadline 
 } from './types';
@@ -51,6 +52,7 @@ function normalizeBusinessSnapshot(snapshot: Partial<{
   bills: BillItem[];
   inventoryItems: InventoryItem[];
   lowStockActions: LowStockActionItem[];
+  restockOrders: RestockOrder[];
   employees: EmployeePayroll[];
   deadlines: TaxDeadline[];
 }> | null | undefined) {
@@ -63,6 +65,7 @@ function normalizeBusinessSnapshot(snapshot: Partial<{
     bills: Array.isArray(safeSnapshot.bills) ? safeSnapshot.bills : INITIAL_BILLS,
     inventoryItems: Array.isArray(safeSnapshot.inventoryItems) ? safeSnapshot.inventoryItems : INITIAL_MOST_USED_ITEMS,
     lowStockActions: Array.isArray(safeSnapshot.lowStockActions) ? safeSnapshot.lowStockActions : INITIAL_LOW_STOCK_ALERTS,
+    restockOrders: Array.isArray(safeSnapshot.restockOrders) ? safeSnapshot.restockOrders : [],
     employees: Array.isArray(safeSnapshot.employees) ? safeSnapshot.employees : INITIAL_EMPLOYEES,
     deadlines: Array.isArray(safeSnapshot.deadlines) ? safeSnapshot.deadlines : INITIAL_TAX_DEADLINES,
   };
@@ -78,6 +81,7 @@ export default function App() {
   const [bills, setBills] = useState<BillItem[]>(INITIAL_BILLS);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>(INITIAL_MOST_USED_ITEMS);
   const [lowStockActions, setLowStockActions] = useState<LowStockActionItem[]>(INITIAL_LOW_STOCK_ALERTS);
+  const [restockOrders, setRestockOrders] = useState<RestockOrder[]>([]);
   const [employees, setEmployees] = useState<EmployeePayroll[]>(INITIAL_EMPLOYEES);
   const [deadlines, setDeadlines] = useState<TaxDeadline[]>(INITIAL_TAX_DEADLINES);
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile>(INITIAL_BUSINESS_PROFILE);
@@ -100,6 +104,7 @@ export default function App() {
         setBills(normalized.bills);
         setInventoryItems(normalized.inventoryItems);
         setLowStockActions(normalized.lowStockActions);
+        setRestockOrders(normalized.restockOrders);
         setEmployees(normalized.employees);
         setDeadlines(normalized.deadlines);
         setBusinessLoaded(true);
@@ -128,6 +133,7 @@ export default function App() {
       bills,
       inventoryItems,
       lowStockActions,
+      restockOrders,
       employees,
       deadlines,
     }).then(() => {
@@ -136,7 +142,7 @@ export default function App() {
       console.error('[fingage] failed to save business data:', error);
       setPersistenceIssue((currentIssue) => currentIssue ?? 'FinGage could not save your latest changes. Keep the app open and retry after resolving the issue.');
     });
-  }, [bills, businessLoaded, businessProfile, deadlines, employees, inventoryItems, invoices, lowStockActions, operatingStats]);
+  }, [bills, businessLoaded, businessProfile, deadlines, employees, inventoryItems, invoices, lowStockActions, operatingStats, restockOrders]);
 
   // Modals States
   const [newItemModalOpen, setNewItemModalOpen] = useState(false);
@@ -191,27 +197,41 @@ export default function App() {
     setRestockModalItem(actionItem);
   };
 
-  const handleConfirmRestock = (actionItem: LowStockActionItem, quantity: number) => {
-    const restockedItem = inventoryItems.find((item) => item.sku === actionItem.sku);
-    const updatedStock = restockedItem ? restockedItem.inStock + quantity : actionItem.inStock + quantity;
+  const handleConfirmRestock = (
+    actionItem: LowStockActionItem,
+    quantity: number,
+    shippingMethod: RestockOrder['shippingMethod'],
+  ) => {
+    setRestockOrders((prev) => [{
+      id: `restock-${Date.now()}`,
+      sku: actionItem.sku,
+      itemName: actionItem.name,
+      supplier: actionItem.supplier,
+      quantity,
+      unitCost: actionItem.unitCost,
+      shippingMethod,
+      status: 'ordered',
+      orderedAt: new Date().toISOString(),
+    }, ...prev]);
+    addToast('success', `Restock PO created for ${quantity} units of ${actionItem.name}. Receive it to update inventory.`);
+  };
 
-    // Update inventory item stock
-    setInventoryItems((prev) => {
-      const nextItems = prev.map((item) => {
-        if (item.sku === actionItem.sku) {
-          return {
-            ...item,
-            inStock: item.inStock + quantity,
-            lastRestocked: 'Just now',
-          };
-        }
-        return item;
-      });
-      return nextItems;
-    });
+  const handleReceiveRestockOrder = (orderId: string) => {
+    const order = restockOrders.find((candidate) => candidate.id === orderId);
+    if (!order || order.status !== 'ordered') return;
 
+    const inventoryItem = inventoryItems.find((item) => item.sku === order.sku);
+    if (!inventoryItem) {
+      addToast('error', `Cannot receive ${order.itemName}: its SKU is not in the inventory ledger.`);
+      return;
+    }
+
+    const updatedStock = inventoryItem.inStock + order.quantity;
+    setInventoryItems((prev) => prev.map((item) => item.sku === order.sku
+      ? { ...item, inStock: updatedStock, lastRestocked: 'Just now' }
+      : item));
     setLowStockActions((prev) => prev.flatMap((action) => {
-      if (action.id !== actionItem.id) return [action];
+      if (action.sku !== order.sku) return [action];
       if (updatedStock > action.threshold) return [];
       return [{
         ...action,
@@ -220,11 +240,10 @@ export default function App() {
         suggestedReorder: Math.max(action.threshold * 2 - updatedStock, action.threshold),
       }];
     }));
-
-    addToast(
-      'success',
-      `Restock PO created: +${quantity} units of ${actionItem.name} ordered from ${actionItem.supplier}`
-    );
+    setRestockOrders((prev) => prev.map((candidate) => candidate.id === orderId
+      ? { ...candidate, status: 'received', receivedAt: new Date().toISOString() }
+      : candidate));
+    addToast('success', `Received ${order.quantity} units of ${order.itemName}. Inventory now shows ${updatedStock} units.`);
   };
 
   // Invoices & Reminders Handlers
@@ -347,8 +366,10 @@ export default function App() {
               stats={operatingStats}
               items={inventoryItems}
               alerts={lowStockActions}
+              restockOrders={restockOrders}
               onOpenNewItemModal={() => setNewItemModalOpen(true)}
               onOpenRestockModal={handleRestockClick}
+              onReceiveRestockOrder={handleReceiveRestockOrder}
               onExportInventory={() => handleExportData('Inventory')}
               onViewAllAlerts={() => addToast('info', `Displaying all ${lowStockActions.length} buffer alerts.`)}
             />

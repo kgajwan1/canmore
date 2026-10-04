@@ -44,6 +44,19 @@ export interface LowStockActionItem {
   suggestedReorder: number;
 }
 
+export interface RestockOrder {
+  id: string;
+  sku: string;
+  itemName: string;
+  supplier: string;
+  quantity: number;
+  unitCost: number;
+  shippingMethod: 'Standard Ground' | 'Expedited Freight';
+  status: 'ordered' | 'received' | 'cancelled';
+  orderedAt: string;
+  receivedAt?: string;
+}
+
 export interface InvoiceItem {
   id: string;
   client: string;

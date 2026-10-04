@@ -132,7 +132,16 @@ interface RowboatApi {
 
 **Goal:** Replace the current in-memory mock state with durable business records.
 
-**Implementation progress:** A validated business snapshot now persists the data currently displayed by FinGage screens, including business profile and tax identity settings, and is isolated by the active Rowboat user. Record-level CRUD APIs, multi-business selection, and export UI remain in progress.
+**Implementation progress:** A validated business snapshot now persists the data currently displayed by FinGage screens, including business profile and tax identity settings, and is isolated by the active Rowboat user. Restock purchase orders are stored locally and update inventory only when received. Azure PostgreSQL integration is planned; record-level CRUD APIs, multi-business selection, and export UI remain in progress.
+
+**Azure PostgreSQL workstream:**
+
+- Use Azure Database for PostgreSQL – Flexible Server as the production business-record store.
+- Define migrations for businesses, products, inventory locations and movements, restock orders and lines, customers, invoices, vendors, bills, employees, payroll summaries, tax periods, and tax payments.
+- Scope every business record by `business_id` and enforce the active Rowboat user’s access in the main-process domain layer.
+- Keep `FINGAGE_DATABASE_URL` in a local ignored environment file or the deployment secret store; it is available only to the Electron main process and never exposed through preload or renderer state.
+- Replace snapshot reads and writes with validated domain operations through typed IPC. The local snapshot is a migration source only.
+- Require TLS, use a least-privilege application database user, and document backup, restore, migration, and connection-failure behavior.
 
 **Initial entities:**
 
@@ -151,6 +160,7 @@ interface RowboatApi {
 - Create, update, and delete operations have validation.
 - Records are scoped to the active business/user.
 - Existing FinGage screens read from the persistence layer rather than `INITIAL_*` constants.
+- Azure PostgreSQL migrations run successfully and records are isolated by `business_id`.
 - Import/export and backup behavior is documented.
 
 **Depends on:** Task 2.

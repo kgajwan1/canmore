@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { LowStockActionItem } from '../../types';
 import { X, ShoppingCart, Truck } from 'lucide-react';
 
@@ -6,7 +6,11 @@ interface RestockModalProps {
   item: LowStockActionItem | null;
   isOpen: boolean;
   onClose: () => void;
-  onConfirmRestock: (item: LowStockActionItem, quantity: number) => void;
+  onConfirmRestock: (
+    item: LowStockActionItem,
+    quantity: number,
+    shippingMethod: 'Standard Ground' | 'Expedited Freight',
+  ) => void;
 }
 
 export const RestockModal: React.FC<RestockModalProps> = ({
@@ -18,13 +22,17 @@ export const RestockModal: React.FC<RestockModalProps> = ({
   const [quantity, setQuantity] = useState<number>(item?.suggestedReorder || 25);
   const [shippingMethod, setShippingMethod] = useState<'Standard Ground' | 'Expedited Freight'>('Standard Ground');
 
+  useEffect(() => {
+    if (isOpen && item) setQuantity(item.suggestedReorder);
+  }, [isOpen, item]);
+
   if (!isOpen || !item) return null;
 
   const totalCost = quantity * item.unitCost;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onConfirmRestock(item, quantity);
+    onConfirmRestock(item, quantity, shippingMethod);
     onClose();
   };
 
