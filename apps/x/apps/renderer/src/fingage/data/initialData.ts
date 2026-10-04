@@ -19,8 +19,8 @@ export const INITIAL_BUSINESS_PROFILE: BusinessProfile = {
 };
 
 export const INITIAL_STATS: BusinessStats = {
-  totalRevenue: 45230,
-  revenueGrowthPct: 12.0,
+  totalRevenue: 0,
+  revenueGrowthPct: 0,
   pendingBillsTotal: 3150,
   pendingBillsCount: 5,
   dueSoonBillsCount: 3,

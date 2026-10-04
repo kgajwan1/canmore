@@ -24,10 +24,17 @@ export function deriveOperatingStats(
     .reduce((total, invoice) => total + invoice.amount, 0);
   const expectedIncome = outstandingInvoices.reduce((total, invoice) => total + invoice.amount, 0);
   const expectedExpenses = pendingBills.reduce((total, bill) => total + bill.amount, 0);
+  const previousRevenue = Number.isFinite(stats.totalRevenue) ? stats.totalRevenue : 0;
+
+  const revenueGrowthPct =
+    previousRevenue <= 0 || totalRevenue === 0
+      ? 0
+      : ((totalRevenue - previousRevenue) / previousRevenue) * 100;
 
   return {
     ...stats,
     totalRevenue,
+    revenueGrowthPct,
     pendingBillsTotal: expectedExpenses,
     pendingBillsCount: pendingBills.length,
     dueSoonBillsCount: pendingBills.filter((bill) => bill.isDueSoon).length,

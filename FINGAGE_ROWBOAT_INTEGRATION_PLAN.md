@@ -351,7 +351,7 @@ Task 4 should be completed as four small PRs so each stage is reviewable and the
 
 **Status:** Complete.
 
-### PR 3 — Payroll and Tax Persistence
+### PR 3 — Payroll and Tax Persistence (Complete)
 
 **Goal:** make the payroll and tax screens durable for actual customer demos.
 
@@ -362,6 +362,8 @@ Task 4 should be completed as four small PRs so each stage is reviewable and the
 - payroll/tax summaries
 
 **Demo proof:** payroll and tax views still reflect the saved business state after a restart.
+
+**Status:** Complete.
 
 ### PR 4 — Demo Polish and Safety Rails
 

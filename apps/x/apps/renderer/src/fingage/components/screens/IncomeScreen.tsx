@@ -69,6 +69,7 @@ export const IncomeScreen: React.FC<IncomeScreenProps> = ({
 
   const totalCollected = stats.totalRevenue;
   const totalReceivables = stats.expectedIncome;
+  const revenueGrowthText = `${stats.revenueGrowthPct >= 0 ? '+' : ''}${stats.revenueGrowthPct.toFixed(1)}% growth vs last period`;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-200">
@@ -115,7 +116,7 @@ export const IncomeScreen: React.FC<IncomeScreenProps> = ({
             ${totalCollected.toLocaleString()}
           </div>
           <p className="text-xs text-emerald-700 font-bold mt-2 flex items-center gap-1">
-            <TrendingUp size={14} /> +12.0% growth vs last period
+            <TrendingUp size={14} /> {revenueGrowthText}
           </p>
         </div>
 

@@ -22,7 +22,10 @@ const initialStats: BusinessStats = {
 
 describe('deriveOperatingStats', () => {
   it('derives operating totals from inventory, invoices, bills, and alerts', () => {
-    const stats = deriveOperatingStats(initialStats, {
+    const stats = deriveOperatingStats({
+      ...initialStats,
+      totalRevenue: 80,
+    }, {
       inventoryItems: [
         { id: 'inv-1', name: 'Paper', sku: 'PAPER', category: 'Office Supplies', inStock: 3, threshold: 1, unitPrice: 5, iconType: 'print' },
         { id: 'inv-2', name: 'Mouse', sku: 'MOUSE', category: 'IT Equipment', inStock: 2, threshold: 1, unitPrice: 10, iconType: 'mouse' },
@@ -40,6 +43,7 @@ describe('deriveOperatingStats', () => {
 
     expect(stats).toMatchObject({
       totalRevenue: 100,
+      revenueGrowthPct: 25,
       pendingBillsTotal: 30,
       pendingBillsCount: 1,
       dueSoonBillsCount: 1,
@@ -51,5 +55,22 @@ describe('deriveOperatingStats', () => {
       lowStockAlertsCount: 1,
       totalMonthlyPayroll: 1000,
     });
+  });
+
+  it('calculates revenue growth from the last period baseline rather than a stale placeholder', () => {
+    const stats = deriveOperatingStats({
+      ...initialStats,
+      totalRevenue: 80,
+      revenueGrowthPct: 12,
+    }, {
+      inventoryItems: [],
+      lowStockActions: [],
+      invoices: [
+        { id: 'paid', client: 'Acme', initial: 'A', amount: 100, dueDateText: 'Paid', dueDate: '2026-09-01', isOverdue: false, status: 'paid', avatarColor: 'primary', invoiceNumber: 'INV-1' },
+      ],
+      bills: [],
+    });
+
+    expect(stats.revenueGrowthPct).toBe(25);
   });
 });

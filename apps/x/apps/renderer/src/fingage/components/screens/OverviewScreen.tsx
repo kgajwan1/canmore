@@ -91,7 +91,7 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({
             </span>
             <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5">
               <TrendingUp size={14} />
-              +{stats.revenueGrowthPct}% this month
+              {`${stats.revenueGrowthPct >= 0 ? '+' : ''}${stats.revenueGrowthPct.toFixed(1)}% this month`}
             </span>
           </div>
 
