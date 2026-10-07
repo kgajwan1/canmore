@@ -399,13 +399,35 @@ Task 4 should be completed as four small PRs so each stage is reviewable and the
 - Support quantity entry: bulk quantities for receiving and a default quantity of one for sales/removals.
 - Persist immutable inventory movements with the item, scanned barcode, signed quantity delta, action, reason, timestamp, and active user/business scope.
 - Update on-hand inventory transactionally and preserve low-stock/reorder behavior.
+- Route bulk restock purchasing through the Rowboat browser controller when the retailer chooses to order from a supplier site.
+- Keep supplier cart contents, order totals, and checkout within the browser controller; import a purchase order or receive inventory only after explicit user confirmation.
 
 **Safety rules:**
 - A scan never changes inventory on its own.
 - Confirm the action and quantity before committing a movement.
 - Do not allow stock to go below zero without an explicit adjustment policy.
+- The browser controller may prepare a supplier cart, but it must not submit payment or place an order without the user's explicit confirmation.
 
 **Demo proof:** receive 24 units of a scanned SKU, sell one unit, restart the app, and verify both the on-hand quantity and movement history persist.
+
+**Status:** Planned.
+
+### PR 6 — Supplier Communications and Voice Ordering (Planned)
+
+**Goal:** let a retailer request stock from a supplier without manually re-entering SKU and quantity details.
+
+**Scope:**
+- Add a supplier contact to inventory and restock-order records.
+- Add a “Email supplier” action that creates a prefilled Rowboat email with the supplier, SKU, item name, requested volume, and purchase-order context.
+- Keep the email editable and require the user to explicitly send it; never send supplier email automatically.
+- Record the email draft/sent state against the related restock order without storing message credentials in FinGage.
+- Design an OpenAI-powered voice agent that can identify an item, collect a quantity and action, summarize the request, and hand off to the existing email or browser-purchase confirmation flow.
+
+**Safety rules:**
+- Voice input can prepare a draft or purchase request, but cannot send email, submit payment, or place an order without explicit confirmation.
+- Display the resolved supplier, SKU, quantity, and action before any external operation.
+
+**Demo proof:** select a low-stock item, generate an editable supplier email with its SKU and requested quantity, and confirm that the selected supplier and draft context are correct.
 
 **Status:** Planned.
 
