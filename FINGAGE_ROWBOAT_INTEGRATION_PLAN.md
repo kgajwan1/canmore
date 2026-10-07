@@ -388,6 +388,27 @@ Task 4 should be completed as four small PRs so each stage is reviewable and the
 - known limitations and QA checklist
 - final product polish for demo flow
 
+### PR 5 — Barcode Inventory Movements (Planned)
+
+**Goal:** let retailers scan an item, explicitly select a stock action, and retain an auditable inventory history.
+
+**Scope:**
+- Add a barcode to each inventory item for scanner lookup.
+- Add a barcode scan workflow that resolves a SKU before changing inventory.
+- Require an explicit action: receive, sell/remove, adjust, or transfer.
+- Support quantity entry: bulk quantities for receiving and a default quantity of one for sales/removals.
+- Persist immutable inventory movements with the item, scanned barcode, signed quantity delta, action, reason, timestamp, and active user/business scope.
+- Update on-hand inventory transactionally and preserve low-stock/reorder behavior.
+
+**Safety rules:**
+- A scan never changes inventory on its own.
+- Confirm the action and quantity before committing a movement.
+- Do not allow stock to go below zero without an explicit adjustment policy.
+
+**Demo proof:** receive 24 units of a scanned SKU, sell one unit, restart the app, and verify both the on-hand quantity and movement history persist.
+
+**Status:** Planned.
+
 **Demo proof:** a stakeholder can walk through the app without obvious reset issues or broken business flows.
 
 ## Current Repository Notes

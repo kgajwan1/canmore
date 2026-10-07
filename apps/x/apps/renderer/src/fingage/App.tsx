@@ -86,6 +86,7 @@ export default function App() {
   const [deadlines, setDeadlines] = useState<TaxDeadline[]>(INITIAL_TAX_DEADLINES);
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile>(INITIAL_BUSINESS_PROFILE);
   const [businessLoaded, setBusinessLoaded] = useState(false);
+  const [persistenceStorage, setPersistenceStorage] = useState<'local' | 'postgres'>('local');
   const [persistenceIssue, setPersistenceIssue] = useState<string | null>(null);
   const operatingStats = useMemo(
     () => deriveOperatingStats(stats, { bills, inventoryItems, invoices, lowStockActions }),
@@ -94,8 +95,9 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    void window.ipc.invoke('fingage:businessLoad', null).then(async ({ snapshot }) => {
+    void window.ipc.invoke('fingage:businessLoad', null).then(async ({ snapshot, storage }) => {
       if (cancelled) return;
+      setPersistenceStorage(storage);
       if (snapshot) {
         const normalized = normalizeBusinessSnapshot(snapshot);
         setBusinessProfile(normalized.profile);
@@ -309,7 +311,8 @@ export default function App() {
 
   // Global Actions & Exports
   const handleExportData = (type: string) => {
-    addToast('info', `${type} export is not available in this demo. Your records remain stored locally; see the demo guide for backup guidance.`);
+    const storageDescription = persistenceStorage === 'postgres' ? 'in PostgreSQL' : 'locally on this device';
+    addToast('info', `${type} export is not available in this demo. Your records remain stored ${storageDescription}; see the demo guide for backup guidance.`);
   };
 
   return (
@@ -328,7 +331,9 @@ export default function App() {
           </p>
         ) : businessLoaded ? (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
-            Demo mode: records are saved locally on this device. Exports, bank transfers, direct deposits, and tax filings are not available.
+            {persistenceStorage === 'postgres'
+              ? 'Records are saved in the configured PostgreSQL database. Exports, bank transfers, direct deposits, and tax filings are not available.'
+              : 'Demo mode: records are saved locally on this device. Exports, bank transfers, direct deposits, and tax filings are not available.'}
           </p>
         ) : (
           <p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-medium text-slate-600">
@@ -345,6 +350,7 @@ export default function App() {
           onTabChange={setActiveTab}
           lowStockCount={lowStockActions.length}
           businessName={businessProfile.businessName}
+          persistenceStorage={persistenceStorage}
         />
 
         {/* Dynamic Screen Viewport Area */}
@@ -372,6 +378,7 @@ export default function App() {
               onReceiveRestockOrder={handleReceiveRestockOrder}
               onExportInventory={() => handleExportData('Inventory')}
               onViewAllAlerts={() => addToast('info', `Displaying all ${lowStockActions.length} buffer alerts.`)}
+              persistenceStorage={persistenceStorage}
             />
           )}
 

@@ -28,6 +28,7 @@ interface InventoryScreenProps {
   onReceiveRestockOrder: (orderId: string) => void;
   onExportInventory: () => void;
   onViewAllAlerts: () => void;
+  persistenceStorage: 'local' | 'postgres';
 }
 
 export const InventoryScreen: React.FC<InventoryScreenProps> = ({
@@ -40,6 +41,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   onReceiveRestockOrder,
   onExportInventory,
   onViewAllAlerts,
+  persistenceStorage,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [tableSearch] = useState<string>('');
@@ -285,7 +287,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
               <span className="font-medium">Showing {filteredItems.length} warehouse items</span>
               <span className="flex items-center gap-1.5 text-emerald-700 font-bold">
-                <CheckCircle size={14} /> Saved locally
+                <CheckCircle size={14} /> {persistenceStorage === 'postgres' ? 'Saved to PostgreSQL' : 'Saved locally'}
               </span>
             </div>
           </div>

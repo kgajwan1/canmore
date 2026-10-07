@@ -22,6 +22,7 @@
         "@x/spaces-client": "workspace:*",
         "agent-slack": "0.9.3",
         "chokidar": "^4.0.3",
+        "dotenv": "^16.6.1",
         "electron-chrome-extensions": "^4.9.0",
         "electron-squirrel-startup": "^1.0.1",
         "html-to-docx": "^1.8.0",
@@ -29,6 +30,7 @@
         "node-pty": "^1.1.0",
         "papaparse": "^5.5.3",
         "pdf-parse": "^2.4.5",
+        "pg": "^8.23.1",
         "uiohook-napi": "^1.5.5",
         "xlsx": "^0.18.5",
         "zod": "^4.2.1"
@@ -45,6 +47,7 @@
         "@electron-forge/publisher-s3": "^7.10.2",
         "@types/electron-squirrel-startup": "^1.0.2",
         "@types/node": "^25.0.3",
+        "@types/pg": "^8.23.1",
         "electron": "^39.2.7",
         "esbuild": "^0.24.2"
     }

@@ -17,6 +17,7 @@ interface SideNavBarProps {
   onTabChange: (tab: TabType) => void;
   lowStockCount?: number;
   businessName: string;
+  persistenceStorage: 'local' | 'postgres';
 }
 
 export const SideNavBar: React.FC<SideNavBarProps> = ({
@@ -24,6 +25,7 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
   onTabChange,
   lowStockCount = 0,
   businessName,
+  persistenceStorage,
 }) => {
   const navItems = [
     {
@@ -172,7 +174,9 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
             </span>
           </div>
           <p className="text-[11px] text-slate-300 font-medium leading-relaxed">
-            Local demo records are ready for review.
+            {persistenceStorage === 'postgres'
+              ? 'PostgreSQL records are ready for review.'
+              : 'Local demo records are ready for review.'}
           </p>
         </div>
       </div>

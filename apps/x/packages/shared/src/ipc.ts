@@ -243,7 +243,10 @@ const UpdaterStatusSchema = z.object({
 export const ipcSchemas = {
   'fingage:businessLoad': {
     req: z.null(),
-    res: z.object({ snapshot: FinGageBusinessSnapshotSchema.nullable() }),
+    res: z.object({
+      snapshot: FinGageBusinessSnapshotSchema.nullable(),
+      storage: z.enum(['local', 'postgres']),
+    }),
   },
   'fingage:businessSave': {
     req: FinGageBusinessSnapshotSchema,

@@ -1,5 +1,7 @@
+import 'dotenv/config';
 import "./node-guard.js";
 import { resolveFilePreview } from './file-previews.js';
+import { closeFinGageDatabase } from './fingage-database.js';
 import { app, BrowserWindow, desktopCapturer, dialog, powerMonitor, protocol, net, shell, session, safeStorage, type Session } from "electron";
 import path from "node:path";
 import fsPromises from "node:fs/promises";
@@ -901,5 +903,8 @@ stopSkillsWatcher();
   });
   shutdownAnalytics().catch((error) => {
     console.error('[Analytics] Failed to flush on quit:', error);
+  });
+  closeFinGageDatabase().catch((error) => {
+    console.error('[FinGage] Failed to close PostgreSQL connection pool:', error);
   });
 });

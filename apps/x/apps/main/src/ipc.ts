@@ -6,6 +6,11 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import {
+  isFinGageDatabaseConfigured,
+  loadFinGageBusinessSnapshot,
+  saveFinGageBusinessSnapshot,
+} from './fingage-database.js';
+import {
   connectProvider,
   disconnectProvider,
   listProviders,
@@ -894,15 +899,33 @@ export function setupIpcHandlers() {
   registerIpcHandlers({
     'fingage:businessLoad': async () => {
       const { filePath, ownerId } = await fingageBusinessPath();
+      if (isFinGageDatabaseConfigured()) {
+        const snapshot = await loadFinGageBusinessSnapshot(ownerId);
+        if (snapshot) {
+          return {
+            snapshot: ipc.ipcSchemas['fingage:businessLoad'].res.shape.snapshot.parse(snapshot),
+            storage: 'postgres' as const,
+          };
+        }
+      }
+
       try {
-        return { snapshot: JSON.parse(await fs.readFile(filePath, 'utf8')) };
+        return {
+          snapshot: JSON.parse(await fs.readFile(filePath, 'utf8')),
+          storage: isFinGageDatabaseConfigured() ? 'postgres' as const : 'local' as const,
+        };
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
           await migrateLegacyFinGageBusinessSnapshot(filePath, ownerId);
           try {
-            return { snapshot: JSON.parse(await fs.readFile(filePath, 'utf8')) };
+            return {
+              snapshot: JSON.parse(await fs.readFile(filePath, 'utf8')),
+              storage: isFinGageDatabaseConfigured() ? 'postgres' as const : 'local' as const,
+            };
           } catch (migrationError) {
-            if ((migrationError as NodeJS.ErrnoException).code === 'ENOENT') return { snapshot: null };
+            if ((migrationError as NodeJS.ErrnoException).code === 'ENOENT') {
+              return { snapshot: null, storage: isFinGageDatabaseConfigured() ? 'postgres' as const : 'local' as const };
+            }
             throw migrationError;
           }
         }
@@ -910,7 +933,12 @@ export function setupIpcHandlers() {
       }
     },
     'fingage:businessSave': async (_event, snapshot) => {
-      const { filePath } = await fingageBusinessPath();
+      const { filePath, ownerId } = await fingageBusinessPath();
+      if (isFinGageDatabaseConfigured()) {
+        await saveFinGageBusinessSnapshot(ownerId, snapshot);
+        return { success: true };
+      }
+
       const temporaryPath = `${filePath}.tmp`;
       await fs.writeFile(temporaryPath, JSON.stringify(snapshot, null, 2), 'utf8');
       await fs.rename(temporaryPath, filePath);

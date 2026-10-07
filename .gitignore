@@ -1,5 +1,6 @@
 .DS_Store
 .env
+/apps/x/apps/main/.env
 node_modules/
 .vscode/
 data/
