@@ -132,7 +132,7 @@ interface RowboatApi {
 
 **Goal:** Replace the current in-memory mock state with durable business records.
 
-**Implementation progress:** A validated business snapshot now persists the data currently displayed by FinGage screens, including business profile and tax identity settings, and is isolated by the active Rowboat user. Restock purchase orders are stored locally and update inventory only when received. Azure PostgreSQL integration is planned; record-level CRUD APIs, multi-business selection, and export UI remain in progress.
+**Implementation progress:** A validated business snapshot now persists the data currently displayed by FinGage screens, including business profile and tax identity settings, and is isolated by the active Rowboat user. FinGage supports PostgreSQL persistence for snapshots and inventory movements; restock purchase orders remain in the snapshot and update inventory only when received. Record-level CRUD APIs, multi-business selection, and export UI are still outstanding, so this broader task remains in progress.
 
 **Azure PostgreSQL workstream:**
 
@@ -345,9 +345,9 @@ interface RowboatApi {
 - **2026-10-07:** Supplier email is an editable Rowboat draft requiring explicit user send confirmation; it belongs to Task 5.
 - **2026-10-07:** Voice ordering is a non-P0 Task 7 enhancement and must require visible confirmation before creating an external request or browser action.
 
-## Task 4 Handoff Roadmap
+## Task 4 PR Roadmap (PRs 1–5 Complete; Task 4 In Progress)
 
-Task 4 should be completed as five small PRs so each stage is reviewable and the app stays demo-safe throughout the work.
+The five-PR handoff sequence below is complete. Completing these PRs does not complete the broader “Persist FinGage Business Data” task above; its remaining work includes record-level CRUD APIs, multi-business selection, and export UI.
 
 ### PR 1 — Foundation Hardening (Complete)
 
@@ -407,7 +407,7 @@ Task 4 should be completed as five small PRs so each stage is reviewable and the
 - known limitations and QA checklist
 - final product polish for demo flow
 
-### PR 5 — Barcode Inventory Movements (Planned)
+### PR 5 — Barcode Inventory Movements (Complete)
 
 **Goal:** let retailers scan an item, explicitly select a stock action, and retain an auditable inventory history.
 
@@ -426,7 +426,7 @@ Task 4 should be completed as five small PRs so each stage is reviewable and the
 
 **Demo proof:** receive 24 units of a scanned SKU, sell one unit, restart the app, and verify both the on-hand quantity and movement history persist.
 
-**Status:** Planned.
+**Status:** Complete. PostgreSQL-backed movement persistence, reload, and oversell rejection were verified with an isolated test business; temporary validation records were removed. Automated regression tests verify quantity retention and prevent below-zero movements, and the user manually confirmed the Electron UI flow.
 
 **Demo proof:** a stakeholder can walk through the app without obvious reset issues or broken business flows.
 

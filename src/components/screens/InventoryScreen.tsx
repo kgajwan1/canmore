@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { InventoryItem, LowStockActionItem, BusinessStats } from '../../types';
+import { InventoryItem, InventoryMovement, LowStockActionItem, BusinessStats } from '../../types';
 import { 
   Download, 
   Plus, 
@@ -24,32 +24,95 @@ interface InventoryScreenProps {
   stats: BusinessStats;
   items: InventoryItem[];
   alerts: LowStockActionItem[];
+  movementHistory: InventoryMovement[];
   onOpenNewItemModal: () => void;
   onOpenRestockModal: (item: LowStockActionItem) => void;
   onExportInventory: () => void;
   onViewAllAlerts: () => void;
+  onCommitInventoryMovement: (input: {
+    barcode: string;
+    action: InventoryMovement['action'];
+    quantity: number;
+    reason: string;
+  }) => void;
 }
 
 export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   stats,
   items,
   alerts,
+  movementHistory,
   onOpenNewItemModal,
   onOpenRestockModal,
   onExportInventory,
   onViewAllAlerts,
+  onCommitInventoryMovement,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [tableSearch, setTableSearch] = useState<string>('');
+  const [barcodeInput, setBarcodeInput] = useState<string>('');
+  const [resolvedItem, setResolvedItem] = useState<InventoryItem | null>(null);
+  const [selectedAction, setSelectedAction] = useState<InventoryMovement['action']>('receive');
+  const [movementQty, setMovementQty] = useState<string>('1');
+  const [movementReason, setMovementReason] = useState<string>('');
 
   const categories = ['All', 'Office Supplies', 'Pantry', 'Packaging', 'IT Equipment'];
 
   const filteredItems = items.filter(item => {
     const matchesCategory = selectedCategory === 'All' || item.category === selectedCategory;
-    const matchesSearch = item.name.toLowerCase().includes(tableSearch.toLowerCase()) || 
-                          item.sku.toLowerCase().includes(tableSearch.toLowerCase());
+    const matchesSearch = item.name.toLowerCase().includes(tableSearch.toLowerCase()) ||
+                          item.sku.toLowerCase().includes(tableSearch.toLowerCase()) ||
+                          (item.barcode || '').toLowerCase().includes(tableSearch.toLowerCase());
     return matchesCategory && matchesSearch;
   });
+
+  const resolveBarcode = () => {
+    const trimmed = barcodeInput.trim();
+    if (!trimmed) {
+      setResolvedItem(null);
+      return;
+    }
+
+    const normalized = trimmed.toUpperCase();
+    const match = items.find(
+      (item) => item.barcode?.toUpperCase() === normalized || item.sku.toUpperCase() === normalized
+    );
+
+    setResolvedItem(match || null);
+    if (match && selectedAction === 'receive') {
+      setMovementQty('12');
+    } else if (match) {
+      setMovementQty('1');
+    }
+  };
+
+  const submitMovement = () => {
+    if (!resolvedItem) {
+      return;
+    }
+
+    const qty = Number(movementQty);
+    if (!qty) {
+      return;
+    }
+
+    const action = selectedAction;
+    if ((action === 'sell' || action === 'remove' || action === 'transfer') && qty > resolvedItem.inStock) {
+      return;
+    }
+
+    onCommitInventoryMovement({
+      barcode: resolvedItem.barcode || resolvedItem.sku,
+      action,
+      quantity: action === 'adjust' ? qty : qty,
+      reason: movementReason.trim() || 'Manual stock update',
+    });
+
+    setBarcodeInput('');
+    setResolvedItem(null);
+    setMovementQty('1');
+    setMovementReason('');
+  };
 
   const getItemIcon = (iconType: string) => {
     switch (iconType) {
@@ -105,6 +168,130 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             <Plus size={15} />
             <span>Add New SKU</span>
           </button>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm">
+        <div className="flex flex-col lg:flex-row lg:items-end gap-4">
+          <div className="flex-1">
+            <div className="flex items-center gap-2 mb-2">
+              <Package size={15} className="text-indigo-600" />
+              <span className="text-[10px] font-bold uppercase tracking-widest text-indigo-600">Barcode workflow</span>
+            </div>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={barcodeInput}
+                  onChange={(event) => setBarcodeInput(event.target.value)}
+                  placeholder="Scan or type barcode / SKU"
+                  className="w-full pl-9 pr-3 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-700 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={resolveBarcode}
+                className="px-4 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-black cursor-pointer"
+              >
+                Resolve item
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 lg:max-w-xs">
+            <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">Stock action</label>
+            <select
+              value={selectedAction}
+              onChange={(event) => setSelectedAction(event.target.value as InventoryMovement['action'])}
+              className="w-full p-2.5 border border-slate-200 rounded-xl text-xs text-slate-700 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+            >
+              <option value="receive">Receive</option>
+              <option value="sell">Sell</option>
+              <option value="remove">Remove</option>
+              <option value="adjust">Adjust</option>
+              <option value="transfer">Transfer</option>
+            </select>
+          </div>
+
+          <div className="w-28">
+            <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">Qty</label>
+            <input
+              type="number"
+              value={movementQty}
+              onChange={(event) => setMovementQty(event.target.value)}
+              step="1"
+              className="w-full p-2.5 border border-slate-200 rounded-xl text-xs text-slate-700 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+            />
+          </div>
+        </div>
+
+        {(resolvedItem || movementHistory.length > 0) && (
+          <div className="mt-5 grid grid-cols-1 lg:grid-cols-[1.2fr_2fr] gap-4">
+            {resolvedItem && (
+              <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-indigo-600">Resolved SKU</div>
+                    <div className="mt-1 text-sm font-bold text-slate-900">{resolvedItem.name}</div>
+                  </div>
+                  <div className="text-right text-xs text-slate-600">
+                    <div className="font-mono font-semibold">{resolvedItem.sku}</div>
+                    <div className="text-[10px] text-slate-500">{resolvedItem.barcode || 'No barcode supplied'}</div>
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center justify-between text-xs text-slate-600">
+                  <span>On hand</span>
+                  <span className="font-bold text-slate-900">{resolvedItem.inStock.toLocaleString()} units</span>
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">Reason / note</label>
+              <input
+                value={movementReason}
+                onChange={(event) => setMovementReason(event.target.value)}
+                placeholder="e.g. Receiving PO-1842"
+                className="w-full p-2.5 border border-slate-200 rounded-xl text-xs text-slate-700 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+              />
+              <div className="mt-3 flex justify-end">
+                <button
+                  type="button"
+                  onClick={submitMovement}
+                  disabled={!resolvedItem}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  Commit movement
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Recent movements</span>
+            <span className="text-[10px] text-slate-400">{movementHistory.length} logged</span>
+          </div>
+          <div className="space-y-2">
+            {movementHistory.slice(0, 3).map((movement) => (
+              <div key={movement.id} className="flex items-center justify-between rounded-xl bg-white border border-slate-200 px-3 py-2 text-[11px] text-slate-600">
+                <div>
+                  <span className="font-bold text-slate-800">{movement.itemName}</span>
+                  <span className="ml-2 text-slate-400">{movement.action}</span>
+                </div>
+                <div className="text-right">
+                  <div className={`font-bold ${movement.quantityDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                    {movement.quantityDelta >= 0 ? '+' : ''}{movement.quantityDelta}
+                  </div>
+                  <div className="text-[10px] text-slate-400">{movement.timestamp.slice(0, 10)}</div>
+                </div>
+              </div>
+            ))}
+            {movementHistory.length === 0 && (
+              <div className="text-xs text-slate-400 py-2">No stock movements recorded yet.</div>
+            )}
+          </div>
         </div>
       </div>
 

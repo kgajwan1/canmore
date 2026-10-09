@@ -15,6 +15,7 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
 }) => {
   const [name, setName] = useState('');
   const [sku, setSku] = useState('');
+  const [barcode, setBarcode] = useState('');
   const [category, setCategory] = useState<'Office Supplies' | 'Pantry' | 'Packaging' | 'IT Equipment' | 'Hardware'>('Office Supplies');
   const [inStock, setInStock] = useState('100');
   const [threshold, setThreshold] = useState('20');
@@ -27,9 +28,13 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
     e.preventDefault();
     if (!name || !sku) return;
 
+    const normalizedSku = sku.trim().toUpperCase();
+    const normalizedBarcode = barcode.trim() || normalizedSku;
+
     onAddItem({
       name,
-      sku: sku.toUpperCase(),
+      sku: normalizedSku,
+      barcode: normalizedBarcode,
       category,
       inStock: parseInt(inStock, 10) || 0,
       threshold: parseInt(threshold, 10) || 0,
@@ -41,6 +46,7 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
     onClose();
     setName('');
     setSku('');
+    setBarcode('');
   };
 
   return (
@@ -89,6 +95,19 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
               />
             </div>
             <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Barcode</label>
+              <input
+                type="text"
+                value={barcode}
+                onChange={(e) => setBarcode(e.target.value)}
+                placeholder="Optional scanner code"
+                className="w-full p-2.5 text-xs border border-slate-200 rounded-xl focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 uppercase font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Category</label>
               <select
                 value={category}
@@ -102,9 +121,21 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
                 <option value="Hardware">Hardware</option>
               </select>
             </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Unit Cost ($)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                required
+                value={unitPrice}
+                onChange={(e) => setUnitPrice(e.target.value)}
+                className="w-full p-2.5 text-xs border border-slate-200 rounded-xl focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+              />
+            </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Initial Stock</label>
               <input
@@ -124,18 +155,6 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
                 required
                 value={threshold}
                 onChange={(e) => setThreshold(e.target.value)}
-                className="w-full p-2.5 text-xs border border-slate-200 rounded-xl focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Unit Cost ($)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                required
-                value={unitPrice}
-                onChange={(e) => setUnitPrice(e.target.value)}
                 className="w-full p-2.5 text-xs border border-slate-200 rounded-xl focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
               />
             </div>

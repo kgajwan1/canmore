@@ -142,12 +142,29 @@ const FinGageInventoryItemSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   sku: z.string().min(1),
+  barcode: z.string().min(1).optional(),
   category: z.enum(['Office Supplies', 'Pantry', 'Packaging', 'IT Equipment', 'Hardware']),
   inStock: z.number().nonnegative(),
   threshold: z.number().nonnegative(),
   unitPrice: z.number().nonnegative(),
   iconType: z.enum(['print', 'coffee_maker', 'edit', 'local_shipping', 'mouse', 'monitor', 'box']),
   lastRestocked: z.string().optional(),
+});
+
+const FinGageInventoryMovementActionSchema = z.enum(['receive', 'sell', 'remove', 'adjust', 'transfer']);
+const FinGageInventoryMovementSchema = z.object({
+  id: z.string().min(1),
+  itemId: z.string().min(1),
+  itemName: z.string().min(1),
+  sku: z.string().min(1),
+  barcode: z.string().min(1),
+  quantityDelta: z.number().int().refine((quantity) => quantity !== 0),
+  action: FinGageInventoryMovementActionSchema,
+  reason: z.string().min(1),
+  occurredAt: z.string().datetime(),
+  ownerId: z.string().min(1),
+  businessId: z.string().min(1),
+  actorUserId: z.string().min(1),
 });
 
 const FinGageBusinessSnapshotSchema = z.object({
@@ -169,6 +186,7 @@ const FinGageBusinessSnapshotSchema = z.object({
     annualTaxEstimate: z.number().nonnegative(),
   }),
   inventoryItems: z.array(FinGageInventoryItemSchema),
+  inventoryMovements: z.array(FinGageInventoryMovementSchema).optional(),
   lowStockActions: z.array(z.object({
     id: z.string().min(1), name: z.string().min(1), sku: z.string().min(1),
     inStock: z.number().nonnegative(), threshold: z.number().nonnegative(),
@@ -263,6 +281,22 @@ export const ipcSchemas = {
       items: z.array(FinGageInventoryItemSchema),
     }),
     res: z.object({ success: z.literal(true) }),
+  },
+  'fingage:inventoryMovementCommit': {
+    req: z.object({
+      barcode: z.string().trim().min(1),
+      action: FinGageInventoryMovementActionSchema,
+      quantity: z.number().int().refine((quantity) => quantity !== 0),
+      reason: z.string().trim().min(1),
+    }).refine(({ action, quantity }) => action === 'adjust' || quantity > 0, {
+      message: 'Only adjustments may use a negative quantity.',
+      path: ['quantity'],
+    }),
+    res: z.object({
+      item: FinGageInventoryItemSchema,
+      lowStockActions: FinGageBusinessSnapshotSchema.shape.lowStockActions,
+      movement: FinGageInventoryMovementSchema,
+    }),
   },
   'app:getVersions': {
     req: z.null(),

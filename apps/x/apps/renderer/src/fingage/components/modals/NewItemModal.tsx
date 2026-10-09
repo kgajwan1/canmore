@@ -24,6 +24,7 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
 }) => {
   const [name, setName] = useState('');
   const [sku, setSku] = useState('');
+  const [barcode, setBarcode] = useState('');
   const [category, setCategory] = useState<InventoryItem['category']>('Office Supplies');
   const [inStock, setInStock] = useState('100');
   const [threshold, setThreshold] = useState('20');
@@ -34,11 +35,12 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !sku) return;
+    if (!name || !sku || !barcode.trim()) return;
 
     onAddItem({
       name,
       sku: sku.toUpperCase(),
+      barcode: barcode.trim(),
       category,
       inStock: parseInt(inStock, 10) || 0,
       threshold: parseInt(threshold, 10) || 0,
@@ -50,6 +52,7 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
     onClose();
     setName('');
     setSku('');
+    setBarcode('');
   };
 
   return (
@@ -99,6 +102,20 @@ export const NewItemModal: React.FC<NewItemModalProps> = ({
                 className="w-full p-2.5 text-xs border border-slate-200 rounded-xl focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 uppercase font-mono"
               />
             </div>
+            <div>
+              <label htmlFor="inventory-item-barcode" className="block text-xs font-bold text-slate-700 mb-1">Barcode</label>
+              <input
+                id="inventory-item-barcode"
+                type="text"
+                required
+                value={barcode}
+                onChange={(e) => setBarcode(e.target.value)}
+                placeholder="Scan or enter barcode"
+                className="w-full p-2.5 text-xs border border-slate-200 rounded-xl focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-mono"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="inventory-item-category" className="block text-xs font-bold text-slate-700 mb-1">Category</label>
               <select

@@ -23,12 +23,28 @@ export interface InventoryItem {
   id: string;
   name: string;
   sku: string;
+  barcode?: string;
   category: 'Office Supplies' | 'Pantry' | 'Packaging' | 'IT Equipment' | 'Hardware';
   inStock: number;
   threshold: number;
   unitPrice: number;
   iconType: 'print' | 'coffee_maker' | 'edit' | 'local_shipping' | 'mouse' | 'monitor' | 'box';
   lastRestocked?: string;
+}
+
+export interface InventoryMovement {
+  id: string;
+  itemId: string;
+  itemName: string;
+  sku: string;
+  barcode: string;
+  quantityDelta: number;
+  action: 'receive' | 'sell' | 'remove' | 'adjust' | 'transfer';
+  reason: string;
+  occurredAt: string;
+  ownerId: string;
+  businessId: string;
+  actorUserId: string;
 }
 
 export interface LowStockActionItem {

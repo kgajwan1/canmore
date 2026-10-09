@@ -8,8 +8,10 @@ import { createHash } from 'node:crypto';
 import {
   isFinGageDatabaseConfigured,
   loadFinGageBusinessSnapshot,
+  commitFinGageInventoryMovement,
   saveFinGageBusinessSnapshot,
 } from './fingage-database.js';
+import { applyFinGageInventoryMovement } from './fingage-inventory.js';
 import {
   connectProvider,
   disconnectProvider,
@@ -845,6 +847,13 @@ const fingageInventoryPath = () => path.join(app.getPath('userData'), 'fingage-i
 const fingageLegacyBusinessPath = () => path.join(app.getPath('userData'), 'fingage-business.json');
 const fingageBusinessDirectory = () => path.join(app.getPath('userData'), 'fingage-business');
 let fingageOwnerId: string | null = null;
+let fingageLocalWriteQueue = Promise.resolve();
+
+function serializeFinGageLocalWrite<T>(operation: () => Promise<T>): Promise<T> {
+  const result = fingageLocalWriteQueue.then(operation);
+  fingageLocalWriteQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
 
 async function resolveFinGageOwnerId(): Promise<string> {
   if (fingageOwnerId) return fingageOwnerId;
@@ -939,10 +948,29 @@ export function setupIpcHandlers() {
         return { success: true };
       }
 
-      const temporaryPath = `${filePath}.tmp`;
-      await fs.writeFile(temporaryPath, JSON.stringify(snapshot, null, 2), 'utf8');
-      await fs.rename(temporaryPath, filePath);
+      await serializeFinGageLocalWrite(async () => {
+        const temporaryPath = `${filePath}.tmp`;
+        await fs.writeFile(temporaryPath, JSON.stringify(snapshot, null, 2), 'utf8');
+        await fs.rename(temporaryPath, filePath);
+      });
       return { success: true };
+    },
+    'fingage:inventoryMovementCommit': async (_event, command) => {
+      const { filePath, ownerId } = await fingageBusinessPath();
+      if (isFinGageDatabaseConfigured()) {
+        return commitFinGageInventoryMovement(ownerId, command);
+      }
+
+      return serializeFinGageLocalWrite(async () => {
+        const rawSnapshot = JSON.parse(await fs.readFile(filePath, 'utf8'));
+        const snapshot = ipc.ipcSchemas['fingage:businessLoad'].res.shape.snapshot.parse(rawSnapshot);
+        if (!snapshot) throw new Error('FinGage business data is not available.');
+        const mutation = applyFinGageInventoryMovement(snapshot, command, ownerId);
+        const temporaryPath = `${filePath}.tmp`;
+        await fs.writeFile(temporaryPath, JSON.stringify(mutation.snapshot, null, 2), 'utf8');
+        await fs.rename(temporaryPath, filePath);
+        return mutation.result;
+      });
     },
     'fingage:inventoryLoad': async () => {
       try {

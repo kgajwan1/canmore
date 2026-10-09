@@ -16,6 +16,7 @@ import type {
   InvoiceItem, 
   BillItem, 
   InventoryItem, 
+  InventoryMovement,
   LowStockActionItem, 
   RestockOrder,
   EmployeePayroll, 
@@ -51,6 +52,7 @@ function normalizeBusinessSnapshot(snapshot: Partial<{
   invoices: InvoiceItem[];
   bills: BillItem[];
   inventoryItems: InventoryItem[];
+  inventoryMovements: InventoryMovement[];
   lowStockActions: LowStockActionItem[];
   restockOrders: RestockOrder[];
   employees: EmployeePayroll[];
@@ -63,7 +65,9 @@ function normalizeBusinessSnapshot(snapshot: Partial<{
     stats: safeSnapshot.stats ?? INITIAL_STATS,
     invoices: Array.isArray(safeSnapshot.invoices) ? safeSnapshot.invoices : INITIAL_INVOICES,
     bills: Array.isArray(safeSnapshot.bills) ? safeSnapshot.bills : INITIAL_BILLS,
-    inventoryItems: Array.isArray(safeSnapshot.inventoryItems) ? safeSnapshot.inventoryItems : INITIAL_MOST_USED_ITEMS,
+    inventoryItems: (Array.isArray(safeSnapshot.inventoryItems) ? safeSnapshot.inventoryItems : INITIAL_MOST_USED_ITEMS)
+      .map((item) => ({ ...item, barcode: item.barcode?.trim() || item.sku })),
+    inventoryMovements: Array.isArray(safeSnapshot.inventoryMovements) ? safeSnapshot.inventoryMovements : [],
     lowStockActions: Array.isArray(safeSnapshot.lowStockActions) ? safeSnapshot.lowStockActions : INITIAL_LOW_STOCK_ALERTS,
     restockOrders: Array.isArray(safeSnapshot.restockOrders) ? safeSnapshot.restockOrders : [],
     employees: Array.isArray(safeSnapshot.employees) ? safeSnapshot.employees : INITIAL_EMPLOYEES,
@@ -80,6 +84,7 @@ export default function App() {
   const [invoices, setInvoices] = useState<InvoiceItem[]>(INITIAL_INVOICES);
   const [bills, setBills] = useState<BillItem[]>(INITIAL_BILLS);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>(INITIAL_MOST_USED_ITEMS);
+  const [inventoryMovements, setInventoryMovements] = useState<InventoryMovement[]>([]);
   const [lowStockActions, setLowStockActions] = useState<LowStockActionItem[]>(INITIAL_LOW_STOCK_ALERTS);
   const [restockOrders, setRestockOrders] = useState<RestockOrder[]>([]);
   const [employees, setEmployees] = useState<EmployeePayroll[]>(INITIAL_EMPLOYEES);
@@ -105,6 +110,7 @@ export default function App() {
         setInvoices(normalized.invoices);
         setBills(normalized.bills);
         setInventoryItems(normalized.inventoryItems);
+        setInventoryMovements(normalized.inventoryMovements);
         setLowStockActions(normalized.lowStockActions);
         setRestockOrders(normalized.restockOrders);
         setEmployees(normalized.employees);
@@ -134,6 +140,7 @@ export default function App() {
       invoices,
       bills,
       inventoryItems,
+      inventoryMovements,
       lowStockActions,
       restockOrders,
       employees,
@@ -144,7 +151,7 @@ export default function App() {
       console.error('[fingage] failed to save business data:', error);
       setPersistenceIssue((currentIssue) => currentIssue ?? 'FinGage could not save your latest changes. Keep the app open and retry after resolving the issue.');
     });
-  }, [bills, businessLoaded, businessProfile, deadlines, employees, inventoryItems, invoices, lowStockActions, operatingStats, restockOrders]);
+  }, [bills, businessLoaded, businessProfile, deadlines, employees, inventoryItems, inventoryMovements, invoices, lowStockActions, operatingStats, restockOrders]);
 
   // Modals States
   const [newItemModalOpen, setNewItemModalOpen] = useState(false);
@@ -170,6 +177,17 @@ export default function App() {
 
   // Inventory Handlers
   const handleAddNewItem = (itemData: Omit<InventoryItem, 'id'>) => {
+    const normalizedSku = itemData.sku.trim().toUpperCase();
+    const normalizedBarcode = itemData.barcode?.trim().toUpperCase();
+    const identifiers = [normalizedSku, normalizedBarcode].filter((value): value is string => Boolean(value));
+    if (!normalizedBarcode || normalizedSku === normalizedBarcode || inventoryItems.some((item) =>
+      identifiers.some((identifier) =>
+        item.sku.toUpperCase() === identifier || item.barcode?.toUpperCase() === identifier,
+      ),
+    )) {
+      addToast('error', 'A unique barcode is required for every inventory item.');
+      return;
+    }
     const newItem: InventoryItem = {
       ...itemData,
       id: `item-${Date.now()}`,
@@ -195,6 +213,26 @@ export default function App() {
     addToast('success', `Created inventory SKU "${newItem.name}" (#${newItem.sku})`);
   };
 
+  const handleCommitInventoryMovement = async (command: {
+    barcode: string;
+    action: InventoryMovement['action'];
+    quantity: number;
+    reason: string;
+  }): Promise<boolean> => {
+    try {
+      const result = await window.ipc.invoke('fingage:inventoryMovementCommit', command);
+      setInventoryItems((previous) => previous.map((item) => item.id === result.item.id ? result.item : item));
+      setLowStockActions(result.lowStockActions);
+      setInventoryMovements((previous) => [result.movement, ...previous]);
+      addToast('success', `${result.item.name} ${command.action === 'sell' ? 'sold' : command.action === 'remove' ? 'removed' : command.action === 'adjust' ? 'adjusted' : command.action === 'transfer' ? 'transferred' : 'received'}: ${Math.abs(result.movement.quantityDelta)} unit(s).`);
+      return true;
+    } catch (error) {
+      console.error('[fingage] failed to record inventory movement:', error);
+      addToast('error', error instanceof Error ? error.message : 'The inventory movement could not be saved.');
+      return false;
+    }
+  };
+
   const handleRestockClick = (actionItem: LowStockActionItem) => {
     setRestockModalItem(actionItem);
   };
@@ -218,7 +256,7 @@ export default function App() {
     addToast('success', `Restock PO created for ${quantity} units of ${actionItem.name}. Receive it to update inventory.`);
   };
 
-  const handleReceiveRestockOrder = (orderId: string) => {
+  const handleReceiveRestockOrder = async (orderId: string) => {
     const order = restockOrders.find((candidate) => candidate.id === orderId);
     if (!order || order.status !== 'ordered') return;
 
@@ -228,20 +266,15 @@ export default function App() {
       return;
     }
 
+    const movementSaved = await handleCommitInventoryMovement({
+      barcode: inventoryItem.barcode || inventoryItem.sku,
+      action: 'receive',
+      quantity: order.quantity,
+      reason: `Received restock order ${order.id}`,
+    });
+    if (!movementSaved) return;
+
     const updatedStock = inventoryItem.inStock + order.quantity;
-    setInventoryItems((prev) => prev.map((item) => item.sku === order.sku
-      ? { ...item, inStock: updatedStock, lastRestocked: 'Just now' }
-      : item));
-    setLowStockActions((prev) => prev.flatMap((action) => {
-      if (action.sku !== order.sku) return [action];
-      if (updatedStock > action.threshold) return [];
-      return [{
-        ...action,
-        inStock: updatedStock,
-        severity: updatedStock === 0 ? 'critical' : 'low',
-        suggestedReorder: Math.max(action.threshold * 2 - updatedStock, action.threshold),
-      }];
-    }));
     setRestockOrders((prev) => prev.map((candidate) => candidate.id === orderId
       ? { ...candidate, status: 'received', receivedAt: new Date().toISOString() }
       : candidate));
@@ -373,11 +406,13 @@ export default function App() {
               items={inventoryItems}
               alerts={lowStockActions}
               restockOrders={restockOrders}
+              movementHistory={inventoryMovements}
               onOpenNewItemModal={() => setNewItemModalOpen(true)}
               onOpenRestockModal={handleRestockClick}
               onReceiveRestockOrder={handleReceiveRestockOrder}
               onExportInventory={() => handleExportData('Inventory')}
               onViewAllAlerts={() => addToast('info', `Displaying all ${lowStockActions.length} buffer alerts.`)}
+              onCommitInventoryMovement={handleCommitInventoryMovement}
               persistenceStorage={persistenceStorage}
             />
           )}

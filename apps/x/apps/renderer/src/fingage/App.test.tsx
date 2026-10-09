@@ -1,15 +1,19 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import type { InventoryItem, InventoryMovement, LowStockActionItem } from './types';
+import type { IPCChannels } from '@x/shared/dist/ipc.js';
 
 describe('FinGage persisted business data', () => {
+  let savedSnapshot: IPCChannels['fingage:businessSave']['req'];
+
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
   });
 
   beforeEach(() => {
-    const snapshot = {
+    savedSnapshot = {
       profile: {
         businessName: 'Northwind Studio',
         taxId: 'EIN 12-3456789',
@@ -40,6 +44,7 @@ describe('FinGage persisted business data', () => {
           id: 'inventory-1',
           name: 'Notebook',
           sku: 'NOTE-1',
+          barcode: '000000000001',
           category: 'Office Supplies',
           inStock: 10,
           threshold: 4,
@@ -83,13 +88,54 @@ describe('FinGage persisted business data', () => {
       ],
     };
 
-    window.ipc = {
-      invoke: vi.fn(async (channel: string) => {
-        if (channel === 'fingage:businessLoad') return { snapshot };
-        if (channel === 'fingage:businessSave') return { success: true };
+    const invoke = vi.fn(async (channel: string, args?: unknown) => {
+        if (channel === 'fingage:businessLoad') return { snapshot: savedSnapshot };
+        if (channel === 'fingage:businessSave') {
+          if (typeof args === 'object' && args !== null) Object.assign(savedSnapshot, args);
+          return { success: true };
+        }
         if (channel === 'fingage:inventoryLoad') return { items: [] };
+        if (channel === 'fingage:inventoryMovementCommit') {
+          const command = args as {
+            barcode: string;
+            action: InventoryMovement['action'];
+            quantity: number;
+            reason: string;
+          };
+          const lastSave = invoke.mock.calls
+            .filter(([name]) => name === 'fingage:businessSave')
+            .at(-1)?.[1] as { inventoryItems: InventoryItem[]; lowStockActions: LowStockActionItem[] } | undefined;
+          const item = lastSave?.inventoryItems.find((entry) =>
+            entry.barcode === command.barcode || entry.sku === command.barcode,
+          );
+          if (!item) throw new Error('No matching item in test snapshot.');
+          const quantityDelta = command.action === 'receive' || command.action === 'adjust'
+            ? command.quantity
+            : -command.quantity;
+          const updatedItem = { ...item, inStock: item.inStock + quantityDelta };
+          return {
+            item: updatedItem,
+            lowStockActions: lastSave?.lowStockActions ?? [],
+            movement: {
+              id: 'movement-test-1',
+              itemId: item.id,
+              itemName: item.name,
+              sku: item.sku,
+              barcode: command.barcode,
+              quantityDelta,
+              action: command.action,
+              reason: command.reason,
+              occurredAt: '2026-10-08T12:00:00.000Z',
+              ownerId: 'test-user',
+              businessId: 'default',
+              actorUserId: 'test-user',
+            },
+          };
+        }
         throw new Error(`Unhandled IPC call: ${channel}`);
-      }),
+      });
+    window.ipc = {
+      invoke,
       on: vi.fn(() => () => undefined),
       send: vi.fn(),
     } as unknown as typeof window.ipc;
@@ -220,6 +266,7 @@ describe('FinGage persisted business data', () => {
     fireEvent.click(app.getByRole('button', { name: 'Add New SKU' }));
     fireEvent.change(app.getByLabelText('Item Title / Name'), { target: { value: 'Low Stock Paper' } });
     fireEvent.change(app.getByLabelText('SKU Number'), { target: { value: 'paper-low' } });
+    fireEvent.change(app.getByLabelText('Barcode'), { target: { value: '000000000002' } });
     fireEvent.change(app.getByLabelText('Initial Stock'), { target: { value: '1' } });
     fireEvent.change(app.getByLabelText('Min Threshold'), { target: { value: '3' } });
     fireEvent.change(app.getByLabelText('Unit Cost ($)'), { target: { value: '7.50' } });
@@ -244,6 +291,70 @@ describe('FinGage persisted business data', () => {
     });
   });
 
+  it('resolves a barcode and requires review before persisting a stock movement', async () => {
+    const app = render(<App />);
+
+    await waitFor(() => {
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+    });
+    fireEvent.click(app.getAllByRole('button', { name: /^Inventory/ })[0]);
+    fireEvent.change(app.getByLabelText('Action'), { target: { value: 'sell' } });
+    fireEvent.change(app.getByLabelText('Quantity'), { target: { value: '7' } });
+    fireEvent.change(app.getByLabelText('Barcode or SKU'), { target: { value: '000000000001' } });
+    fireEvent.click(app.getByRole('button', { name: 'Resolve item' }));
+
+    expect(await app.findAllByText('Notebook')).not.toHaveLength(0);
+    expect(app.getByLabelText('Quantity')).toHaveValue(7);
+    fireEvent.change(app.getByLabelText('Reason / reference'), { target: { value: 'Retail sale' } });
+    fireEvent.click(app.getByRole('button', { name: 'Review movement' }));
+    expect(window.ipc.invoke).not.toHaveBeenCalledWith('fingage:inventoryMovementCommit', expect.anything());
+
+    fireEvent.click(app.getByRole('button', { name: 'Confirm sell 7 unit(s)' }));
+
+    await waitFor(() => {
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:inventoryMovementCommit', {
+        barcode: '000000000001',
+        action: 'sell',
+        quantity: 7,
+        reason: 'Retail sale',
+      });
+    });
+    expect(await app.findByText('Retail sale')).toBeInTheDocument();
+    expect(app.getByText('-7')).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(savedSnapshot.inventoryItems[0]).toMatchObject({ inStock: 3 });
+      expect(savedSnapshot.inventoryMovements).toEqual([
+        expect.objectContaining({ action: 'sell', quantityDelta: -7, reason: 'Retail sale' }),
+      ]);
+    });
+    app.unmount();
+    const reloadedApp = render(<App />);
+    fireEvent.click(reloadedApp.getAllByRole('button', { name: /^Inventory/ })[0]);
+    expect(await reloadedApp.findByText('Retail sale')).toBeInTheDocument();
+    expect(reloadedApp.getByText('-7')).toBeInTheDocument();
+  });
+
+  it('prevents an outbound movement from reducing stock below zero', async () => {
+    const app = render(<App />);
+
+    await waitFor(() => {
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+    });
+    fireEvent.click(app.getAllByRole('button', { name: /^Inventory/ })[0]);
+    fireEvent.change(app.getByLabelText('Action'), { target: { value: 'sell' } });
+    fireEvent.change(app.getByLabelText('Quantity'), { target: { value: '11' } });
+    fireEvent.change(app.getByLabelText('Barcode or SKU'), { target: { value: '000000000001' } });
+    fireEvent.click(app.getByRole('button', { name: 'Resolve item' }));
+
+    const quantityInput = app.getByLabelText('Quantity');
+    expect(quantityInput).toHaveAttribute('max', '10');
+    expect(quantityInput).toHaveAttribute('min', '1');
+    expect(await app.findByText('This action would reduce stock below zero.')).toBeInTheDocument();
+    expect(app.getByRole('button', { name: 'Review movement' })).toBeDisabled();
+    expect(window.ipc.invoke).not.toHaveBeenCalledWith('fingage:inventoryMovementCommit', expect.anything());
+  });
+
   it('records a restock order before increasing the displayed inventory on receipt', async () => {
     const app = render(<App />);
 
@@ -255,6 +366,7 @@ describe('FinGage persisted business data', () => {
     fireEvent.click(app.getByRole('button', { name: 'Add New SKU' }));
     fireEvent.change(app.getByLabelText('Item Title / Name'), { target: { value: 'Restock Paper' } });
     fireEvent.change(app.getByLabelText('SKU Number'), { target: { value: 'restock-paper' } });
+    fireEvent.change(app.getByLabelText('Barcode'), { target: { value: '000000000003' } });
     fireEvent.change(app.getByLabelText('Initial Stock'), { target: { value: '1' } });
     fireEvent.change(app.getByLabelText('Min Threshold'), { target: { value: '3' } });
     fireEvent.change(app.getByLabelText('Unit Cost ($)'), { target: { value: '7.50' } });

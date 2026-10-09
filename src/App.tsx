@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   INITIAL_STATS, 
   INITIAL_INVOICES, 
@@ -14,6 +14,7 @@ import {
   InvoiceItem, 
   BillItem, 
   InventoryItem, 
+  InventoryMovement,
   LowStockActionItem, 
   EmployeePayroll, 
   TaxDeadline 
@@ -39,6 +40,24 @@ import { BillsModal } from './components/modals/BillsModal';
 import { UpgradePlanModal } from './components/modals/UpgradePlanModal';
 import { ToastContainer, ToastMessage } from './components/Toast';
 
+const STORAGE_KEYS = {
+  inventory: 'rowboat-inventory-items-v1',
+  movements: 'rowboat-inventory-movements-v1',
+};
+
+const readStoredState = <T,>(key: string, fallback: T): T => {
+  if (typeof window === 'undefined') {
+    return fallback;
+  }
+
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
 export default function App() {
   // Navigation State
   const [activeTab, setActiveTab] = useState<TabType>('overview');
@@ -47,10 +66,19 @@ export default function App() {
   const [stats, setStats] = useState<BusinessStats>(INITIAL_STATS);
   const [invoices, setInvoices] = useState<InvoiceItem[]>(INITIAL_INVOICES);
   const [bills, setBills] = useState<BillItem[]>(INITIAL_BILLS);
-  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>(INITIAL_MOST_USED_ITEMS);
+  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>(() => readStoredState(STORAGE_KEYS.inventory, INITIAL_MOST_USED_ITEMS));
+  const [inventoryMovements, setInventoryMovements] = useState<InventoryMovement[]>(() => readStoredState(STORAGE_KEYS.movements, []));
   const [lowStockActions, setLowStockActions] = useState<LowStockActionItem[]>(INITIAL_LOW_STOCK_ALERTS);
   const [employees, setEmployees] = useState<EmployeePayroll[]>(INITIAL_EMPLOYEES);
   const [deadlines, setDeadlines] = useState<TaxDeadline[]>(INITIAL_TAX_DEADLINES);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.inventory, JSON.stringify(inventoryItems));
+  }, [inventoryItems]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.movements, JSON.stringify(inventoryMovements));
+  }, [inventoryMovements]);
 
   // Modals States
   const [newItemModalOpen, setNewItemModalOpen] = useState(false);
@@ -79,6 +107,7 @@ export default function App() {
     const newItem: InventoryItem = {
       ...itemData,
       id: `item-${Date.now()}`,
+      barcode: itemData.barcode || itemData.sku,
     };
     setInventoryItems((prev) => [newItem, ...prev]);
     setStats((prev) => ({
@@ -87,6 +116,77 @@ export default function App() {
       totalInventoryItems: prev.totalInventoryItems + newItem.inStock,
     }));
     addToast('success', `Created inventory SKU "${newItem.name}" (#${newItem.sku})`);
+  };
+
+  const handleInventoryMovement = ({
+    barcode,
+    action,
+    quantity,
+    reason,
+  }: {
+    barcode: string;
+    action: InventoryMovement['action'];
+    quantity: number;
+    reason: string;
+  }) => {
+    const normalizedBarcode = barcode.trim().toUpperCase();
+    const item = inventoryItems.find(
+      (entry) =>
+        entry.barcode?.toUpperCase() === normalizedBarcode || entry.sku.toUpperCase() === normalizedBarcode
+    );
+
+    if (!item) {
+      addToast('error', `No inventory item matched barcode or SKU "${barcode}".`);
+      return;
+    }
+
+    const normalizedQuantity = Number(quantity) || 0;
+    if (!normalizedQuantity) {
+      addToast('error', 'Quantity must be greater than zero before recording a movement.');
+      return;
+    }
+
+    const signedDelta = action === 'adjust'
+      ? normalizedQuantity
+      : action === 'receive'
+        ? normalizedQuantity
+        : -normalizedQuantity;
+
+    const nextStock = item.inStock + signedDelta;
+    if (nextStock < 0) {
+      addToast('error', `Stock cannot go below zero for ${item.name}.`);
+      return;
+    }
+
+    const movement: InventoryMovement = {
+      id: `move-${Date.now()}`,
+      itemName: item.name,
+      sku: item.sku,
+      barcode: item.barcode || item.sku,
+      quantityDelta: signedDelta,
+      action,
+      reason: reason || 'Inventory update',
+      timestamp: new Date().toISOString(),
+      businessScope: 'Default Business',
+      user: 'Demo Manager',
+    };
+
+    setInventoryItems((prev) =>
+      prev.map((entry) =>
+        entry.id === item.id
+          ? { ...entry, inStock: entry.inStock + signedDelta, lastRestocked: action === 'receive' ? 'Just now' : entry.lastRestocked }
+          : entry
+      )
+    );
+
+    setInventoryMovements((prev) => [movement, ...prev]);
+    setStats((prev) => ({
+      ...prev,
+      totalInventoryItems: Math.max(0, prev.totalInventoryItems + signedDelta),
+    }));
+
+    const actionLabel = action === 'sell' ? 'sold' : action === 'remove' ? 'removed' : action === 'adjust' ? 'adjusted' : action === 'transfer' ? 'transferred' : 'received';
+    addToast('success', `${item.name} ${actionLabel}: ${Math.abs(signedDelta)} unit(s).`);
   };
 
   const handleRestockClick = (actionItem: LowStockActionItem) => {
@@ -232,10 +332,12 @@ export default function App() {
               stats={stats}
               items={inventoryItems}
               alerts={lowStockActions}
+              movementHistory={inventoryMovements}
               onOpenNewItemModal={() => setNewItemModalOpen(true)}
               onOpenRestockModal={handleRestockClick}
               onExportInventory={() => handleExportData('Inventory')}
               onViewAllAlerts={() => addToast('info', `Displaying all ${lowStockActions.length} buffer alerts.`)}
+              onCommitInventoryMovement={handleInventoryMovement}
             />
           )}
 
