@@ -207,10 +207,17 @@ interface RowboatApi {
 - Open the existing Rowboat session/chat runtime in a drawer or panel.
 - Attach current screen, selected record, date range, and relevant metrics as context.
 - Support approval flows for actions that change data or contact external services.
+- Add a read-only voice inventory availability assistant using OpenAI's voice API. The first release answers for one configured inventory location; keep location explicit in the domain/API contract so multiple locations can be supported later.
+- Let the model request availability only through a narrow, validated tool backed by the FinGage domain layer. The main process performs a business-scoped PostgreSQL read; database credentials and unrestricted query access are never exposed to the model or renderer.
+- Calculate available quantity as on-hand quantity minus reserved or committed quantity. Include the configured location in the answer, and ask a clarifying question when the requested item cannot be resolved unambiguously.
 
 **Acceptance criteria:**
 
 - The assistant can answer questions about the current FinGage view.
+- A user can ask by voice whether an item is available and receive a spoken answer based on current persisted inventory for the configured location.
+- Availability uses on-hand quantity minus reserved or committed quantity; the reservation/commitment data used by the calculation is defined and tested.
+- Voice availability is read-only, scoped to the active business, and limited to the configured location in the first release. The typed contract carries a location identifier to support future multi-location selection.
+- Ambiguous item matches and unavailable database/service states are reported clearly rather than answered with a guessed quantity.
 - Conversation state is handled by Rowboat sessions.
 - The assistant cannot mutate business data without explicit approval.
 - Errors and unavailable integrations produce useful user-facing states.
@@ -344,6 +351,7 @@ interface RowboatApi {
 - **2026-10-07:** Barcode scans identify inventory only. Every stock change requires an explicit receive, sell/remove, adjust, or transfer action and is retained as an immutable inventory movement.
 - **2026-10-07:** Supplier email is an editable Rowboat draft requiring explicit user send confirmation; it belongs to Task 5.
 - **2026-10-07:** Voice ordering is a non-P0 Task 7 enhancement and must require visible confirmation before creating an external request or browser action.
+- **2026-10-09:** The initial voice inventory assistant answers availability for one configured location, with availability calculated as on-hand quantity minus reserved or committed quantity. Keep location explicit in the contract for later multi-location support; availability lookups are read-only.
 
 ## Task 4 PR Roadmap (PRs 1–5 Complete; Task 4 In Progress)
 
