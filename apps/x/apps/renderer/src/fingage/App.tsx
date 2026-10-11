@@ -46,6 +46,37 @@ import type { ToastMessage } from './components/Toast';
 import { RowboatHostPanel } from './components/RowboatHostPanel';
 import { deriveOperatingStats } from './operatingStats';
 
+function createEmptyBusinessSnapshot(businessName: string) {
+  return {
+    profile: { ...INITIAL_BUSINESS_PROFILE, businessName },
+    stats: {
+      totalRevenue: 0,
+      revenueGrowthPct: 0,
+      pendingBillsTotal: 0,
+      pendingBillsCount: 0,
+      dueSoonBillsCount: 0,
+      expectedIncome: 0,
+      expectedExpenses: 0,
+      projectedProfit: 0,
+      totalInventoryItems: 0,
+      totalSkus: 0,
+      lowStockAlertsCount: 0,
+      totalMonthlyPayroll: 0,
+      totalTaxesWithheld: 0,
+      ytdTaxContributions: 0,
+      annualTaxEstimate: 0,
+    },
+    invoices: [],
+    bills: [],
+    inventoryItems: [],
+    inventoryMovements: [],
+    lowStockActions: [],
+    restockOrders: [],
+    employees: [],
+    deadlines: [],
+  };
+}
+
 function normalizeBusinessSnapshot(snapshot: Partial<{
   profile: BusinessProfile;
   stats: BusinessStats;
@@ -90,6 +121,8 @@ export default function App() {
   const [employees, setEmployees] = useState<EmployeePayroll[]>(INITIAL_EMPLOYEES);
   const [deadlines, setDeadlines] = useState<TaxDeadline[]>(INITIAL_TAX_DEADLINES);
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile>(INITIAL_BUSINESS_PROFILE);
+  const [businesses, setBusinesses] = useState<Array<{ id: string; name: string }>>([]);
+  const [activeBusinessId, setActiveBusinessId] = useState('default');
   const [businessLoaded, setBusinessLoaded] = useState(false);
   const [persistenceStorage, setPersistenceStorage] = useState<'local' | 'postgres'>('local');
   const [persistenceIssue, setPersistenceIssue] = useState<string | null>(null);
@@ -98,34 +131,41 @@ export default function App() {
     [bills, inventoryItems, invoices, lowStockActions, stats],
   );
 
+  const applyBusinessSnapshot = (snapshot: Parameters<typeof normalizeBusinessSnapshot>[0]) => {
+    const normalized = normalizeBusinessSnapshot(snapshot);
+    setBusinessProfile(normalized.profile);
+    setStats(normalized.stats);
+    setInvoices(normalized.invoices);
+    setBills(normalized.bills);
+    setInventoryItems(normalized.inventoryItems);
+    setInventoryMovements(normalized.inventoryMovements);
+    setLowStockActions(normalized.lowStockActions);
+    setRestockOrders(normalized.restockOrders);
+    setEmployees(normalized.employees);
+    setDeadlines(normalized.deadlines);
+  };
+
   useEffect(() => {
     let cancelled = false;
-    void window.ipc.invoke('fingage:businessLoad', null).then(async ({ snapshot, storage }) => {
+    void (async () => {
+      const registry = await window.ipc.invoke('fingage:businessList', null);
+      if (cancelled) return;
+      setBusinesses(registry.businesses);
+      setActiveBusinessId(registry.activeBusinessId);
+      const { snapshot, storage } = await window.ipc.invoke('fingage:businessLoad', { businessId: registry.activeBusinessId });
       if (cancelled) return;
       setPersistenceStorage(storage);
       if (snapshot) {
-        const normalized = normalizeBusinessSnapshot(snapshot);
-        setBusinessProfile(normalized.profile);
-        setStats(normalized.stats);
-        setInvoices(normalized.invoices);
-        setBills(normalized.bills);
-        setInventoryItems(normalized.inventoryItems);
-        setInventoryMovements(normalized.inventoryMovements);
-        setLowStockActions(normalized.lowStockActions);
-        setRestockOrders(normalized.restockOrders);
-        setEmployees(normalized.employees);
-        setDeadlines(normalized.deadlines);
-        setBusinessLoaded(true);
-        return;
+        applyBusinessSnapshot(snapshot);
+      } else if (registry.activeBusinessId === 'default') {
+        const { items } = await window.ipc.invoke('fingage:inventoryLoad', null);
+        if (!cancelled && items.length > 0) setInventoryItems(items);
       }
-      const { items } = await window.ipc.invoke('fingage:inventoryLoad', null);
-      if (cancelled) return;
-      if (items.length > 0) setInventoryItems(items);
-      setBusinessLoaded(true);
-    }).catch((error) => {
+      if (!cancelled) setBusinessLoaded(true);
+    })().catch((error) => {
       console.error('[fingage] failed to load business data:', error);
       setPersistenceIssue('Saved FinGage records could not be loaded. Changes made in this session may not be retained.');
-      setBusinessLoaded(true);
+      setBusinessLoaded(false);
     });
     return () => {
       cancelled = true;
@@ -135,6 +175,7 @@ export default function App() {
   useEffect(() => {
     if (!businessLoaded) return;
     void window.ipc.invoke('fingage:businessSave', {
+      businessId: activeBusinessId,
       profile: businessProfile,
       stats: operatingStats,
       invoices,
@@ -151,7 +192,7 @@ export default function App() {
       console.error('[fingage] failed to save business data:', error);
       setPersistenceIssue((currentIssue) => currentIssue ?? 'FinGage could not save your latest changes. Keep the app open and retry after resolving the issue.');
     });
-  }, [bills, businessLoaded, businessProfile, deadlines, employees, inventoryItems, inventoryMovements, invoices, lowStockActions, operatingStats, restockOrders]);
+  }, [activeBusinessId, bills, businessLoaded, businessProfile, deadlines, employees, inventoryItems, inventoryMovements, invoices, lowStockActions, operatingStats, restockOrders]);
 
   // Modals States
   const [newItemModalOpen, setNewItemModalOpen] = useState(false);
@@ -173,6 +214,45 @@ export default function App() {
 
   const removeToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const handleBusinessChange = async (businessId: string) => {
+    if (businessId === activeBusinessId) return;
+    setBusinessLoaded(false);
+    setPersistenceIssue(null);
+    try {
+      await window.ipc.invoke('fingage:businessActivate', { businessId });
+      const { snapshot, storage } = await window.ipc.invoke('fingage:businessLoad', { businessId });
+      const business = businesses.find((entry) => entry.id === businessId);
+      setActiveBusinessId(businessId);
+      setPersistenceStorage(storage);
+      if (snapshot) {
+        applyBusinessSnapshot(snapshot);
+      } else if (businessId === 'default') {
+        const { items } = await window.ipc.invoke('fingage:inventoryLoad', null);
+        applyBusinessSnapshot(null);
+        if (items.length > 0) setInventoryItems(items);
+      } else {
+        applyBusinessSnapshot(createEmptyBusinessSnapshot(business?.name ?? 'New Business'));
+      }
+      setBusinessLoaded(true);
+    } catch (error) {
+      console.error('[fingage] failed to switch business:', error);
+      setPersistenceIssue(error instanceof Error ? error.message : 'The selected business could not be loaded.');
+      setBusinessLoaded(false);
+    }
+  };
+
+  const handleCreateBusiness = async (name: string) => {
+    try {
+      const business = await window.ipc.invoke('fingage:businessCreate', { name });
+      setBusinesses((current) => [...current.filter((entry) => entry.id !== business.id), business]);
+      await handleBusinessChange(business.id);
+      addToast('success', `Created ${business.name}.`);
+    } catch (error) {
+      console.error('[fingage] failed to create business:', error);
+      addToast('error', error instanceof Error ? error.message : 'The business could not be created.');
+    }
   };
 
   // Inventory Handlers
@@ -220,7 +300,10 @@ export default function App() {
     reason: string;
   }): Promise<boolean> => {
     try {
-      const result = await window.ipc.invoke('fingage:inventoryMovementCommit', command);
+      const result = await window.ipc.invoke('fingage:inventoryMovementCommit', {
+        ...command,
+        businessId: activeBusinessId,
+      });
       setInventoryItems((previous) => previous.map((item) => item.id === result.item.id ? result.item : item));
       setLowStockActions(result.lowStockActions);
       setInventoryMovements((previous) => [result.movement, ...previous]);
@@ -343,9 +426,18 @@ export default function App() {
   };
 
   // Global Actions & Exports
-  const handleExportData = (type: string) => {
-    const storageDescription = persistenceStorage === 'postgres' ? 'in PostgreSQL' : 'locally on this device';
-    addToast('info', `${type} export is not available in this demo. Your records remain stored ${storageDescription}; see the demo guide for backup guidance.`);
+  const handleExportData = async (dataset: 'inventory' | 'invoices' | 'bills' | 'payroll' | 'taxes' | 'summary') => {
+    try {
+      const result = await window.ipc.invoke('fingage:businessExport', {
+        businessId: activeBusinessId,
+        dataset,
+        format: 'csv',
+      });
+      if (result.success) addToast('success', `${dataset} records exported as CSV.`);
+    } catch (error) {
+      console.error('[fingage] failed to export business records:', error);
+      addToast('error', error instanceof Error ? error.message : 'The business records could not be exported.');
+    }
   };
 
   return (
@@ -383,6 +475,10 @@ export default function App() {
           onTabChange={setActiveTab}
           lowStockCount={lowStockActions.length}
           businessName={businessProfile.businessName}
+          businesses={businesses}
+          activeBusinessId={activeBusinessId}
+          onBusinessChange={(businessId) => void handleBusinessChange(businessId)}
+          onCreateBusiness={(name) => void handleCreateBusiness(name)}
           persistenceStorage={persistenceStorage}
         />
 
@@ -410,7 +506,7 @@ export default function App() {
               onOpenNewItemModal={() => setNewItemModalOpen(true)}
               onOpenRestockModal={handleRestockClick}
               onReceiveRestockOrder={handleReceiveRestockOrder}
-              onExportInventory={() => handleExportData('Inventory')}
+              onExportInventory={() => void handleExportData('inventory')}
               onViewAllAlerts={() => addToast('info', `Displaying all ${lowStockActions.length} buffer alerts.`)}
               onCommitInventoryMovement={handleCommitInventoryMovement}
               persistenceStorage={persistenceStorage}
@@ -423,7 +519,7 @@ export default function App() {
               employees={employees}
               deadlines={deadlines}
               onRunPayroll={() => setRunPayrollModalOpen(true)}
-              onExportTaxForms={() => handleExportData('IRS Form 941 Tax Forms')}
+              onExportTaxForms={() => void handleExportData('payroll')}
               onViewPayStub={handleViewPayStub}
               onViewAllPayStubs={() => addToast('info', 'Viewing all employee records.')}
               onConfigureAutoPay={() => addToast('info', 'Automatic tax filing is not available in this demo. Review deadlines with a qualified tax professional.')}
@@ -437,7 +533,7 @@ export default function App() {
               onSendReminder={handleSendReminderClick}
               onNewInvoice={handleNewInvoice}
               onMarkPaid={handleMarkInvoicePaid}
-              onExportInvoices={() => handleExportData('Invoices & Receivables')}
+              onExportInvoices={() => void handleExportData('invoices')}
             />
           )}
 
@@ -447,14 +543,14 @@ export default function App() {
               stats={operatingStats}
               onPayBill={handlePayBill}
               onNewBill={handleNewBill}
-              onExportBills={() => handleExportData('Accounts Payable & Bills')}
+              onExportBills={() => void handleExportData('bills')}
             />
           )}
 
           {activeTab === 'reports' && (
             <ReportsScreen
               stats={operatingStats}
-              onExportReport={() => handleExportData('P&L Balance Statement')}
+              onExportReport={() => void handleExportData('summary')}
             />
           )}
 

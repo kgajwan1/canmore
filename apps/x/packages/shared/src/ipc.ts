@@ -260,14 +260,37 @@ const UpdaterStatusSchema = z.object({
 
 export const ipcSchemas = {
   'fingage:businessLoad': {
-    req: z.null(),
+    req: z.object({ businessId: z.string().min(1) }),
     res: z.object({
       snapshot: FinGageBusinessSnapshotSchema.nullable(),
       storage: z.enum(['local', 'postgres']),
     }),
   },
   'fingage:businessSave': {
-    req: FinGageBusinessSnapshotSchema,
+    req: FinGageBusinessSnapshotSchema.extend({ businessId: z.string().min(1) }),
+    res: z.object({ success: z.literal(true) }),
+  },
+  'fingage:businessExport': {
+    req: z.object({
+      businessId: z.string().min(1),
+      dataset: z.enum(['all', 'inventory', 'invoices', 'bills', 'payroll', 'taxes', 'summary']),
+      format: z.enum(['json', 'csv']),
+    }),
+    res: z.object({ success: z.boolean(), canceled: z.boolean() }),
+  },
+  'fingage:businessList': {
+    req: z.null(),
+    res: z.object({
+      activeBusinessId: z.string().min(1),
+      businesses: z.array(z.object({ id: z.string().min(1), name: z.string().min(1) })),
+    }),
+  },
+  'fingage:businessCreate': {
+    req: z.object({ name: z.string().trim().min(1).max(120) }),
+    res: z.object({ id: z.string().min(1), name: z.string().min(1) }),
+  },
+  'fingage:businessActivate': {
+    req: z.object({ businessId: z.string().min(1) }),
     res: z.object({ success: z.literal(true) }),
   },
   'fingage:inventoryLoad': {
@@ -284,6 +307,7 @@ export const ipcSchemas = {
   },
   'fingage:inventoryMovementCommit': {
     req: z.object({
+      businessId: z.string().min(1),
       barcode: z.string().trim().min(1),
       action: FinGageInventoryMovementActionSchema,
       quantity: z.number().int().refine((quantity) => quantity !== 0),

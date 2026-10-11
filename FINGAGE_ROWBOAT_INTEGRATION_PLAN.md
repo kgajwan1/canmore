@@ -132,7 +132,7 @@ interface RowboatApi {
 
 **Goal:** Replace the current in-memory mock state with durable business records.
 
-**Implementation progress:** A validated business snapshot now persists the data currently displayed by FinGage screens, including business profile and tax identity settings, and is isolated by the active Rowboat user. FinGage supports PostgreSQL persistence for snapshots and inventory movements; restock purchase orders remain in the snapshot and update inventory only when received. Record-level CRUD APIs, multi-business selection, and export UI are still outstanding, so this broader task remains in progress.
+**Implementation progress:** FinGage now isolates data by active Rowboat user and business, supports business creation/selection, and exports saved inventory, invoices, bills, payroll, and summary data through the native save dialog. PostgreSQL migrations 4–5 move validated snapshot data into entity/record-keyed JSONB rows with stable ordering; the old snapshot table is retained as a one-time migration source, and inventory movements remain a dedicated immutable transactional ledger. The renderer still commits typed whole-business snapshots rather than granular record mutations. Dedicated relational schemas for all planned entity types, granular CRUD IPC integrated with each screen, production Azure migration/restore verification, and import remain outstanding; Task 4 is still in progress.
 
 **Azure PostgreSQL workstream:**
 
@@ -165,7 +165,7 @@ interface RowboatApi {
 
 **Depends on:** Task 2.
 
-**Status:** In progress.
+**Status:** In progress — not complete; the remaining acceptance criteria are listed above.
 
 ### 5. Expose Rowboat Integrations Inside FinGage
 
@@ -355,7 +355,7 @@ interface RowboatApi {
 
 ## Task 4 PR Roadmap (PRs 1–5 Complete; Task 4 In Progress)
 
-The five-PR handoff sequence below is complete. Completing these PRs does not complete the broader “Persist FinGage Business Data” task above; its remaining work includes record-level CRUD APIs, multi-business selection, and export UI.
+The five-PR handoff sequence below is complete. Follow-up work delivered multi-business selection and CSV/JSON export affordances, but the broader “Persist FinGage Business Data” task remains open for dedicated relational entity schemas, granular CRUD IPC integrated with the renderer, production Azure verification, and import support.
 
 ### PR 1 — Foundation Hardening (Complete)
 

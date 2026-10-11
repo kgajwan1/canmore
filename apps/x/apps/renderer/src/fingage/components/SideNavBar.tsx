@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { TabType } from '../types';
 import { 
   LayoutDashboard, 
@@ -17,6 +17,10 @@ interface SideNavBarProps {
   onTabChange: (tab: TabType) => void;
   lowStockCount?: number;
   businessName: string;
+  businesses: Array<{ id: string; name: string }>;
+  activeBusinessId: string;
+  onBusinessChange: (businessId: string) => void;
+  onCreateBusiness: (name: string) => void;
   persistenceStorage: 'local' | 'postgres';
 }
 
@@ -25,8 +29,14 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
   onTabChange,
   lowStockCount = 0,
   businessName,
+  businesses,
+  activeBusinessId,
+  onBusinessChange,
+  onCreateBusiness,
   persistenceStorage,
 }) => {
+  const [creatingBusiness, setCreatingBusiness] = useState(false);
+  const [newBusinessName, setNewBusinessName] = useState('');
   const navItems = [
     {
       id: 'overview' as TabType,
@@ -84,15 +94,51 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
             <Building2 size={18} />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-bold text-slate-900 truncate">{businessName}</div>
+            <label className="sr-only" htmlFor="fingage-active-business">Active business</label>
+            <select
+              id="fingage-active-business"
+              value={activeBusinessId}
+              onChange={(event) => onBusinessChange(event.target.value)}
+              className="w-full truncate bg-transparent text-xs font-bold text-slate-900 outline-none cursor-pointer"
+            >
+              {businesses.length === 0 && <option value={activeBusinessId}>{businessName}</option>}
+              {businesses.map((business) => <option key={business.id} value={business.id}>{business.name}</option>)}
+            </select>
             <div className="flex items-center gap-1.5 mt-0.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-              <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
-                Growth Tier
-              </span>
+              <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Active business</span>
             </div>
           </div>
         </div>
+        {creatingBusiness ? (
+          <form
+            className="flex gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const name = newBusinessName.trim();
+              if (!name) return;
+              onCreateBusiness(name);
+              setNewBusinessName('');
+              setCreatingBusiness(false);
+            }}
+          >
+            <input
+              autoFocus
+              aria-label="New business name"
+              maxLength={120}
+              value={newBusinessName}
+              onChange={(event) => setNewBusinessName(event.target.value)}
+              placeholder="Business name"
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-[11px]"
+            />
+            <button type="submit" disabled={!newBusinessName.trim()} className="rounded-lg bg-indigo-600 px-2 text-[10px] font-bold text-white disabled:opacity-40">Add</button>
+            <button type="button" onClick={() => setCreatingBusiness(false)} className="rounded-lg px-1 text-[10px] font-semibold text-slate-500">Cancel</button>
+          </form>
+        ) : (
+          <button type="button" onClick={() => setCreatingBusiness(true)} className="text-left text-[11px] font-semibold text-indigo-600 hover:text-indigo-800">
+            + Add business
+          </button>
+        )}
 
         {/* Navigation Section */}
         <div>

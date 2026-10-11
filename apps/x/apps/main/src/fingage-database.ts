@@ -1,4 +1,5 @@
-import { Pool } from 'pg';
+import { randomUUID } from 'node:crypto';
+import { Pool, type PoolClient } from 'pg';
 import { ipc } from '@x/shared';
 import type { IPCChannels } from '@x/shared/dist/ipc.js';
 import { applyFinGageInventoryMovement } from './fingage-inventory.js';
@@ -108,6 +109,79 @@ async function applyMigrations(): Promise<void> {
         [2],
       );
     }
+
+    const { rowCount: businessMigration } = await client.query(
+      'SELECT 1 FROM fingage_schema_migrations WHERE version = $1',
+      [3],
+    );
+    if (businessMigration === 0) {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS fingage_businesses (
+          owner_id TEXT NOT NULL,
+          business_id TEXT NOT NULL,
+          name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (owner_id, business_id)
+        )
+      `);
+      await client.query(`
+        INSERT INTO fingage_businesses (owner_id, business_id, name)
+        SELECT owner_id, business_id,
+               COALESCE(NULLIF(snapshot #>> '{profile,businessName}', ''), 'My Business')
+        FROM fingage_business_snapshots
+        ON CONFLICT (owner_id, business_id) DO NOTHING
+      `);
+      await client.query(
+        'INSERT INTO fingage_schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING',
+        [3],
+      );
+    }
+
+    const { rowCount: recordsMigration } = await client.query(
+      'SELECT 1 FROM fingage_schema_migrations WHERE version = $1',
+      [4],
+    );
+    if (recordsMigration === 0) {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS fingage_business_records (
+          owner_id TEXT NOT NULL,
+          business_id TEXT NOT NULL,
+          entity TEXT NOT NULL,
+          id TEXT NOT NULL,
+          position INTEGER NOT NULL DEFAULT 0,
+          data JSONB NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (owner_id, business_id, entity, id),
+          FOREIGN KEY (owner_id, business_id)
+            REFERENCES fingage_businesses (owner_id, business_id) ON DELETE CASCADE
+        )
+      `);
+      await client.query(
+        'INSERT INTO fingage_schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING',
+        [4],
+      );
+    }
+
+    const { rowCount: orderingMigration } = await client.query(
+      'SELECT 1 FROM fingage_schema_migrations WHERE version = $1',
+      [5],
+    );
+    if (orderingMigration === 0) {
+      await client.query(`
+        ALTER TABLE fingage_business_records
+        ADD COLUMN IF NOT EXISTS position INTEGER NOT NULL DEFAULT 0
+      `);
+      await client.query(`
+        CREATE INDEX IF NOT EXISTS fingage_business_records_order_idx
+        ON fingage_business_records (owner_id, business_id, entity, position)
+      `);
+      await client.query(
+        'INSERT INTO fingage_schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING',
+        [5],
+      );
+    }
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -131,40 +205,186 @@ export function isFinGageDatabaseConfigured(): boolean {
   return Boolean(databaseUrl());
 }
 
-export async function loadFinGageBusinessSnapshot(ownerId: string): Promise<unknown | null> {
-  await ensureMigrations();
-  const { rows } = await getPool().query<{ snapshot: unknown }>(
-    `SELECT snapshot
-     FROM fingage_business_snapshots
-     WHERE owner_id = $1 AND business_id = $2`,
-    [ownerId, DEFAULT_BUSINESS_ID],
-  );
-  const snapshot = rows[0]?.snapshot;
-  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return snapshot ?? null;
+type BusinessSnapshot = Omit<IPCChannels['fingage:businessSave']['req'], 'businessId'>;
 
-  const movementRows = await getPool().query<{
-    id: string;
-    item_id: string;
-    item_name: string;
-    sku: string;
-    barcode: string;
-    quantity_delta: number;
-    action: MovementCommand['action'];
-    reason: string;
-    occurred_at: Date;
-    owner_id: string;
-    business_id: string;
-    actor_user_id: string;
-  }>(
+const recordCollections = [
+  { snapshotKey: 'inventoryItems', entity: 'products' },
+  { snapshotKey: 'lowStockActions', entity: 'low_stock_actions' },
+  { snapshotKey: 'restockOrders', entity: 'restock_orders' },
+  { snapshotKey: 'invoices', entity: 'invoices' },
+  { snapshotKey: 'bills', entity: 'bills' },
+  { snapshotKey: 'employees', entity: 'employees' },
+  { snapshotKey: 'deadlines', entity: 'tax_periods' },
+] as const;
+
+async function replaceBusinessRecords(
+  client: PoolClient,
+  ownerId: string,
+  businessId: string,
+  snapshot: BusinessSnapshot,
+): Promise<void> {
+  const singletonRecords = [
+    ['profile', snapshot.profile],
+    ['stats', snapshot.stats],
+  ] as const;
+  for (const [entity, data] of singletonRecords) {
+    if (data === undefined) continue;
+    await client.query(
+      `INSERT INTO fingage_business_records (owner_id, business_id, entity, id, data)
+       VALUES ($1, $2, $3, $4, $5::jsonb)
+       ON CONFLICT (owner_id, business_id, entity, id) DO UPDATE
+       SET data = EXCLUDED.data, updated_at = now()`,
+      [ownerId, businessId, entity, entity, JSON.stringify(data)],
+    );
+  }
+
+  for (const { snapshotKey, entity } of recordCollections) {
+    const records = snapshot[snapshotKey] ?? [];
+    const ids = records.map((record) => record.id);
+    if (ids.length === 0) {
+      await client.query(
+        'DELETE FROM fingage_business_records WHERE owner_id = $1 AND business_id = $2 AND entity = $3',
+        [ownerId, businessId, entity],
+      );
+      continue;
+    }
+    await client.query(
+      `DELETE FROM fingage_business_records
+       WHERE owner_id = $1 AND business_id = $2 AND entity = $3 AND NOT (id = ANY($4::text[]))`,
+      [ownerId, businessId, entity, ids],
+    );
+    for (const [position, record] of records.entries()) {
+      await client.query(
+        `INSERT INTO fingage_business_records (owner_id, business_id, entity, id, position, data)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+         ON CONFLICT (owner_id, business_id, entity, id) DO UPDATE
+         SET position = EXCLUDED.position, data = EXCLUDED.data, updated_at = now()`,
+        [ownerId, businessId, entity, record.id, position, JSON.stringify(record)],
+      );
+    }
+  }
+}
+
+async function loadNormalizedBusinessSnapshot(
+  client: PoolClient,
+  ownerId: string,
+  businessId: string,
+): Promise<BusinessSnapshot | null> {
+  const { rows } = await client.query<{ entity: string; id: string; data: unknown }>(
+    `SELECT entity, id, data FROM fingage_business_records
+     WHERE owner_id = $1 AND business_id = $2
+     ORDER BY entity, position, id`,
+    [ownerId, businessId],
+  );
+  if (rows.length === 0) return null;
+
+  const snapshot: Record<string, unknown> = {
+    inventoryItems: [],
+    lowStockActions: [],
+    restockOrders: [],
+    invoices: [],
+    bills: [],
+    employees: [],
+    deadlines: [],
+  };
+  for (const row of rows) {
+    if (row.entity === 'profile' || row.entity === 'stats') {
+      snapshot[row.entity] = row.data;
+    } else {
+      const collection = recordCollections.find((candidate) => candidate.entity === row.entity);
+      if (collection) (snapshot[collection.snapshotKey] as unknown[]).push(row.data);
+    }
+  }
+  if (!snapshot.stats) return null;
+  return ipc.ipcSchemas['fingage:businessSave'].req.omit({ businessId: true }).parse(snapshot);
+}
+
+async function loadInventoryMovements(
+  ownerId: string,
+  businessId: string,
+  client: Pool | PoolClient = getPool(),
+): Promise<InventoryMovementRow[]> {
+  const { rows } = await client.query<InventoryMovementRow>(
     `SELECT id, item_id, item_name, sku, barcode, quantity_delta, action, reason,
             occurred_at, owner_id, business_id, actor_user_id
      FROM fingage_inventory_movements
      WHERE owner_id = $1 AND business_id = $2
      ORDER BY occurred_at DESC
      LIMIT 200`,
+    [ownerId, businessId],
+  );
+  return rows;
+}
+
+type InventoryMovementRow = {
+  id: string;
+  item_id: string;
+  item_name: string;
+  sku: string;
+  barcode: string;
+  quantity_delta: number;
+  action: MovementCommand['action'];
+  reason: string;
+  occurred_at: Date;
+  owner_id: string;
+  business_id: string;
+  actor_user_id: string;
+};
+
+export async function listFinGageBusinesses(ownerId: string): Promise<Array<{ id: string; name: string }>> {
+  await ensureMigrations();
+  await getPool().query(
+    `INSERT INTO fingage_businesses (owner_id, business_id, name)
+     VALUES ($1, $2, 'My Business')
+     ON CONFLICT (owner_id, business_id) DO NOTHING`,
     [ownerId, DEFAULT_BUSINESS_ID],
   );
-  const inventoryMovements = movementRows.rows.map((movement) => ({
+  const { rows } = await getPool().query<{ business_id: string; name: string }>(
+    `SELECT business_id, name FROM fingage_businesses
+     WHERE owner_id = $1 ORDER BY created_at, business_id`,
+    [ownerId],
+  );
+  return rows.map(({ business_id, name }) => ({ id: business_id, name }));
+}
+
+export async function createFinGageBusiness(ownerId: string, name: string): Promise<{ id: string; name: string }> {
+  await ensureMigrations();
+  const business = { id: randomUUID(), name: name.trim() };
+  await getPool().query(
+    `INSERT INTO fingage_businesses (owner_id, business_id, name)
+     VALUES ($1, $2, $3)`,
+    [ownerId, business.id, business.name],
+  );
+  return business;
+}
+
+export async function loadFinGageBusinessSnapshot(
+  ownerId: string,
+  businessId = DEFAULT_BUSINESS_ID,
+): Promise<unknown | null> {
+  await ensureMigrations();
+  let snapshot: BusinessSnapshot | null = null;
+  const client = await getPool().connect();
+  try {
+    snapshot = await loadNormalizedBusinessSnapshot(client, ownerId, businessId);
+  } finally {
+    client.release();
+  }
+
+  if (!snapshot) {
+    const { rows } = await getPool().query<{ snapshot: unknown }>(
+      `SELECT snapshot FROM fingage_business_snapshots
+       WHERE owner_id = $1 AND business_id = $2`,
+      [ownerId, businessId],
+    );
+    if (!rows[0]) return null;
+    const legacySnapshot = ipc.ipcSchemas['fingage:businessSave'].req.omit({ businessId: true }).parse(rows[0].snapshot);
+    await saveFinGageBusinessSnapshot(ownerId, legacySnapshot, businessId);
+    snapshot = legacySnapshot;
+  }
+
+  const movementRows = await loadInventoryMovements(ownerId, businessId);
+  const inventoryMovements = movementRows.map((movement) => ({
     id: movement.id,
     itemId: movement.item_id,
     itemName: movement.item_name,
@@ -181,14 +401,26 @@ export async function loadFinGageBusinessSnapshot(ownerId: string): Promise<unkn
   return { ...snapshot, inventoryMovements };
 }
 
-export async function saveFinGageBusinessSnapshot(ownerId: string, snapshot: unknown): Promise<void> {
+export async function saveFinGageBusinessSnapshot(
+  ownerId: string,
+  snapshot: unknown,
+  businessId = DEFAULT_BUSINESS_ID,
+): Promise<void> {
   await ensureMigrations();
+  const incoming = ipc.ipcSchemas['fingage:businessSave'].req.omit({ businessId: true }).parse(snapshot);
   await serializeDatabaseWrite(async () => {
     const client = await getPool().connect();
     try {
       await client.query('BEGIN');
-      const incoming = snapshot as Record<string, unknown>;
-      const inventoryMovements = Array.isArray(incoming.inventoryMovements) ? incoming.inventoryMovements : [];
+      const businessName = incoming.profile?.businessName || 'My Business';
+      await client.query(
+        `INSERT INTO fingage_businesses (owner_id, business_id, name)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (owner_id, business_id) DO UPDATE
+         SET name = EXCLUDED.name, updated_at = now()`,
+        [ownerId, businessId, businessName],
+      );
+      const inventoryMovements = incoming.inventoryMovements ?? [];
       for (const movement of inventoryMovements) {
         const parsedMovement = ipc.ipcSchemas['fingage:inventoryMovementCommit'].res.shape.movement.parse(movement);
         await client.query(
@@ -198,22 +430,14 @@ export async function saveFinGageBusinessSnapshot(ownerId: string, snapshot: unk
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
            ON CONFLICT (owner_id, business_id, id) DO NOTHING`,
           [
-            ownerId, DEFAULT_BUSINESS_ID, parsedMovement.id, parsedMovement.itemId,
+            ownerId, businessId, parsedMovement.id, parsedMovement.itemId,
             parsedMovement.itemName, parsedMovement.sku, parsedMovement.barcode,
             parsedMovement.quantityDelta, parsedMovement.action, parsedMovement.reason,
             parsedMovement.occurredAt, parsedMovement.actorUserId,
           ],
         );
       }
-      const snapshotForStorage = { ...incoming };
-      delete snapshotForStorage.inventoryMovements;
-      await client.query(
-        `INSERT INTO fingage_business_snapshots (owner_id, business_id, snapshot)
-         VALUES ($1, $2, $3::jsonb)
-         ON CONFLICT (owner_id, business_id) DO UPDATE
-         SET snapshot = EXCLUDED.snapshot, updated_at = now()`,
-        [ownerId, DEFAULT_BUSINESS_ID, JSON.stringify(snapshotForStorage)],
-      );
+      await replaceBusinessRecords(client, ownerId, businessId, incoming);
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
@@ -227,33 +451,25 @@ export async function saveFinGageBusinessSnapshot(ownerId: string, snapshot: unk
 export async function commitFinGageInventoryMovement(
   ownerId: string,
   command: MovementCommand,
+  businessId = DEFAULT_BUSINESS_ID,
 ): Promise<IPCChannels['fingage:inventoryMovementCommit']['res']> {
   await ensureMigrations();
   return serializeDatabaseWrite(async () => {
     const client = await getPool().connect();
     try {
       await client.query('BEGIN');
-      const { rows } = await client.query<{ snapshot: unknown }>(
-        `SELECT snapshot
-         FROM fingage_business_snapshots
+      const { rowCount } = await client.query(
+        `SELECT 1 FROM fingage_businesses
          WHERE owner_id = $1 AND business_id = $2
          FOR UPDATE`,
-        [ownerId, DEFAULT_BUSINESS_ID],
+        [ownerId, businessId],
       );
-      if (!rows[0]) throw new Error('FinGage business data is not saved yet. Retry the inventory action.');
+      if (rowCount === 0) throw new Error('FinGage business data is not saved yet. Retry the inventory action.');
 
-      const snapshot = ipc.ipcSchemas['fingage:businessLoad'].res.shape.snapshot.parse(rows[0].snapshot);
+      const snapshot = await loadNormalizedBusinessSnapshot(client, ownerId, businessId);
       if (!snapshot) throw new Error('FinGage business data is not available.');
-      const mutation = applyFinGageInventoryMovement(snapshot, command, ownerId, DEFAULT_BUSINESS_ID);
-      const snapshotForStorage = { ...mutation.snapshot };
-      delete snapshotForStorage.inventoryMovements;
-
-      await client.query(
-        `UPDATE fingage_business_snapshots
-         SET snapshot = $3::jsonb, updated_at = now()
-         WHERE owner_id = $1 AND business_id = $2`,
-        [ownerId, DEFAULT_BUSINESS_ID, JSON.stringify(snapshotForStorage)],
-      );
+      const mutation = applyFinGageInventoryMovement(snapshot, command, ownerId, businessId);
+      await replaceBusinessRecords(client, ownerId, businessId, mutation.snapshot);
       const { movement } = mutation.result;
       await client.query(
         `INSERT INTO fingage_inventory_movements
@@ -261,7 +477,7 @@ export async function commitFinGageInventoryMovement(
             action, reason, occurred_at, actor_user_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
         [
-          ownerId, DEFAULT_BUSINESS_ID, movement.id, movement.itemId, movement.itemName,
+          ownerId, businessId, movement.id, movement.itemId, movement.itemName,
           movement.sku, movement.barcode, movement.quantityDelta, movement.action,
           movement.reason, movement.occurredAt, movement.actorUserId,
         ],

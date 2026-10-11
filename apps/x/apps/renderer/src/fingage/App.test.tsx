@@ -5,7 +5,7 @@ import type { InventoryItem, InventoryMovement, LowStockActionItem } from './typ
 import type { IPCChannels } from '@x/shared/dist/ipc.js';
 
 describe('FinGage persisted business data', () => {
-  let savedSnapshot: IPCChannels['fingage:businessSave']['req'];
+  let savedSnapshot: Omit<IPCChannels['fingage:businessSave']['req'], 'businessId'>;
 
   afterEach(() => {
     cleanup();
@@ -89,7 +89,10 @@ describe('FinGage persisted business data', () => {
     };
 
     const invoke = vi.fn(async (channel: string, args?: unknown) => {
-        if (channel === 'fingage:businessLoad') return { snapshot: savedSnapshot };
+        if (channel === 'fingage:businessList') return { activeBusinessId: 'default', businesses: [{ id: 'default', name: 'Northwind Studio' }] };
+        if (channel === 'fingage:businessLoad') return { snapshot: savedSnapshot, storage: 'local' as const };
+        if (channel === 'fingage:businessExport') return { success: true, canceled: false };
+        if (channel === 'fingage:businessActivate') return { success: true };
         if (channel === 'fingage:businessSave') {
           if (typeof args === 'object' && args !== null) Object.assign(savedSnapshot, args);
           return { success: true };
@@ -145,7 +148,7 @@ describe('FinGage persisted business data', () => {
     const app = render(<App />);
 
     await waitFor(() => {
-      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', { businessId: 'default' });
     });
 
     expect(app.getByText(/Demo mode: records are saved locally on this device/)).toBeInTheDocument();
@@ -166,9 +169,54 @@ describe('FinGage persisted business data', () => {
     });
   });
 
+  it('exports persisted inventory through the typed main-process API', async () => {
+    const app = render(<App />);
+    await waitFor(() => expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', { businessId: 'default' }));
+
+    fireEvent.click(app.getAllByRole('button', { name: /^Inventory/ })[0]);
+    fireEvent.click(app.getByRole('button', { name: /Export CSV/ }));
+
+    await waitFor(() => {
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessExport', {
+        businessId: 'default',
+        dataset: 'inventory',
+        format: 'csv',
+      });
+    });
+  });
+
+  it('switches between isolated businesses through the typed API', async () => {
+    let activeBusinessId = 'default';
+    const invoke = vi.fn(async (channel: string, args?: unknown) => {
+      if (channel === 'fingage:businessList') return {
+        activeBusinessId,
+        businesses: [{ id: 'default', name: 'Northwind Studio' }, { id: 'business-2', name: 'Sidecar LLC' }],
+      };
+      if (channel === 'fingage:businessActivate') {
+        activeBusinessId = (args as { businessId: string }).businessId;
+        return { success: true };
+      }
+      if (channel === 'fingage:businessLoad') return {
+        snapshot: activeBusinessId === 'default' ? savedSnapshot : null,
+        storage: 'local' as const,
+      };
+      if (channel === 'fingage:businessSave') return { success: true };
+      throw new Error(`Unhandled IPC call: ${channel}`);
+    });
+    window.ipc = { invoke, on: vi.fn(() => () => undefined), send: vi.fn() } as unknown as typeof window.ipc;
+    const app = render(<App />);
+    const selector = await app.findByLabelText('Active business');
+
+    fireEvent.change(selector, { target: { value: 'business-2' } });
+
+    await waitFor(() => expect(selector).toHaveValue('business-2'));
+    expect(invoke).toHaveBeenCalledWith('fingage:businessActivate', { businessId: 'business-2' });
+  });
+
   it('shows a persistence warning when saved records cannot be loaded', async () => {
     window.ipc = {
       invoke: vi.fn(async (channel: string) => {
+        if (channel === 'fingage:businessList') return { activeBusinessId: 'default', businesses: [{ id: 'default', name: 'My Business' }] };
         if (channel === 'fingage:businessLoad') throw new Error('disk unavailable');
         if (channel === 'fingage:businessSave') return { success: true };
         throw new Error(`Unhandled IPC call: ${channel}`);
@@ -181,12 +229,14 @@ describe('FinGage persisted business data', () => {
     const app = render(<App />);
 
     expect(await app.findByRole('alert')).toHaveTextContent('Saved FinGage records could not be loaded');
+    expect(window.ipc.invoke).not.toHaveBeenCalledWith('fingage:businessSave', expect.anything());
   });
 
   it('uses the default profile and migrates legacy inventory when no snapshot exists', async () => {
     window.ipc = {
       invoke: vi.fn(async (channel: string) => {
-        if (channel === 'fingage:businessLoad') return { snapshot: null };
+        if (channel === 'fingage:businessList') return { activeBusinessId: 'default', businesses: [{ id: 'default', name: 'My Business' }] };
+        if (channel === 'fingage:businessLoad') return { snapshot: null, storage: 'local' as const };
         if (channel === 'fingage:inventoryLoad') {
           return {
             items: [{
@@ -230,7 +280,7 @@ describe('FinGage persisted business data', () => {
     const app = render(<App />);
 
     await waitFor(() => {
-      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', { businessId: 'default' });
     });
 
     fireEvent.click(app.getAllByRole('button', { name: /^Expenses/ })[0]);
@@ -259,7 +309,7 @@ describe('FinGage persisted business data', () => {
     const app = render(<App />);
 
     await waitFor(() => {
-      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', { businessId: 'default' });
     });
 
     fireEvent.click(app.getAllByRole('button', { name: /^Inventory/ })[0]);
@@ -295,7 +345,7 @@ describe('FinGage persisted business data', () => {
     const app = render(<App />);
 
     await waitFor(() => {
-      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', { businessId: 'default' });
     });
     fireEvent.click(app.getAllByRole('button', { name: /^Inventory/ })[0]);
     fireEvent.change(app.getByLabelText('Action'), { target: { value: 'sell' } });
@@ -313,6 +363,7 @@ describe('FinGage persisted business data', () => {
 
     await waitFor(() => {
       expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:inventoryMovementCommit', {
+        businessId: 'default',
         barcode: '000000000001',
         action: 'sell',
         quantity: 7,
@@ -339,7 +390,7 @@ describe('FinGage persisted business data', () => {
     const app = render(<App />);
 
     await waitFor(() => {
-      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', { businessId: 'default' });
     });
     fireEvent.click(app.getAllByRole('button', { name: /^Inventory/ })[0]);
     fireEvent.change(app.getByLabelText('Action'), { target: { value: 'sell' } });
@@ -359,7 +410,7 @@ describe('FinGage persisted business data', () => {
     const app = render(<App />);
 
     await waitFor(() => {
-      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', { businessId: 'default' });
     });
 
     fireEvent.click(app.getAllByRole('button', { name: /^Inventory/ })[0]);
@@ -400,7 +451,7 @@ describe('FinGage persisted business data', () => {
     const app = render(<App />);
 
     await waitFor(() => {
-      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', { businessId: 'default' });
     });
 
     fireEvent.click(app.getAllByRole('button', { name: /^Income/ })[0]);
@@ -430,7 +481,7 @@ describe('FinGage persisted business data', () => {
     const app = render(<App />);
 
     await waitFor(() => {
-      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', null);
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', { businessId: 'default' });
     });
 
     fireEvent.click(app.getAllByRole('button', { name: /^Income/ })[0]);
@@ -445,6 +496,7 @@ describe('FinGage persisted business data', () => {
   it('normalizes partial persisted snapshots instead of storing undefined ledger records', async () => {
     window.ipc = {
       invoke: vi.fn(async (channel: string) => {
+        if (channel === 'fingage:businessList') return { activeBusinessId: 'default', businesses: [{ id: 'default', name: 'Northwind Studio' }] };
         if (channel === 'fingage:businessLoad') {
           return {
             snapshot: {

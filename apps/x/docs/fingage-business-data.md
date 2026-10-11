@@ -1,21 +1,23 @@
 # FinGage Business Data
 
-FinGage uses Azure PostgreSQL when `FINGAGE_DATABASE_URL` is configured for the Electron main process. Put the TLS connection string in `apps/main/.env` (copy [`.env.example`](../apps/main/.env.example) without committing credentials). The renderer and preload never receive the database URL or password.
+FinGage uses Azure Database for PostgreSQL when `FINGAGE_DATABASE_URL` is configured for the Electron main process. Put the TLS connection string in `apps/main/.env` (copy [`.env.example`](../apps/main/.env.example) without committing credentials). The renderer and preload never receive the database URL or password.
 
-The main process applies its migrations during the first database operation, then stores the current business snapshot in `fingage_business_snapshots`. Every record is keyed by the authenticated Rowboat owner ID and the default business ID. The snapshot includes the business profile and tax identity settings, displayed business totals, inventory items and low-stock actions, invoices, bills, employee payroll summaries, and tax deadlines.
+PostgreSQL migrations run in the main process. Migrations 4–5 store validated business records in `fingage_business_records`, keyed by owner, business, entity, and record ID, with array position retained for stable screen ordering; payloads are JSONB. `fingage_business_snapshots` is retained as a one-time migration source for existing installs and is not used for subsequent reads or writes. The renderer currently submits a validated business snapshot through typed IPC; the main process applies it to entity-scoped records. Entity-specific relational columns and granular per-record IPC mutations remain future work.
 
-Inventory items include a barcode; legacy items without one use their SKU as the lookup code. PostgreSQL migration 2 creates `fingage_inventory_movements`, keyed by owner, business, and movement ID. The main process commits each stock change and its movement record in one transaction. Movement rows capture the scanned code, signed quantity delta, action, reason, timestamp, owner, business, and acting user. The app does not expose update or delete operations for this audit history. In local mode, stock and movement history are updated together in the scoped business snapshot.
+The business selector creates and activates isolated business IDs for the current Rowboat user. Both PostgreSQL records and local snapshot files are scoped by owner and business. The first business retains the `default` ID for compatibility. No shared-account or cross-user business access is implemented.
 
-Without `FINGAGE_DATABASE_URL`, FinGage continues using its local `userData/fingage-business` snapshot. This preserves offline development behavior. When PostgreSQL is enabled and has no snapshot yet, FinGage loads the local snapshot once and saves it to PostgreSQL on the next renderer persistence cycle.
+Inventory items include a barcode; legacy items without one use their SKU as the lookup code. PostgreSQL migration 2 creates `fingage_inventory_movements`, keyed by owner, business, and movement ID. Each stock change and its audit movement are committed in one transaction. Movement history captures the scanned code, signed quantity delta, action, reason, timestamp, owner, business, and acting user; the app does not expose edits or deletes for this audit history.
+
+Without `FINGAGE_DATABASE_URL`, the app uses per-business files and a local business registry under `userData/fingage-business`. This preserves offline behavior. When PostgreSQL is enabled, an existing PostgreSQL snapshot is validated and migrated on first read; if neither normalized records nor a PostgreSQL snapshot exists, an available local business file can seed PostgreSQL on the renderer's next persistence cycle. A PostgreSQL connection failure is surfaced rather than silently falling back to local storage.
 
 ## Backup and Restore
 
-Azure PostgreSQL automated backups are the production recovery mechanism. A manual restore requires restoring the Azure server/database, not modifying app files. For local-only mode, quit FinGage before copying the active `userData/fingage-business` snapshot; restore it while FinGage is closed.
+Azure PostgreSQL automated backups are the production recovery mechanism. A manual restore requires restoring the Azure server/database, not modifying app files. For local-only mode, quit FinGage before copying the `userData/fingage-business` directory; restore it while FinGage is closed. A PostgreSQL outage is surfaced in the app and does not silently fall back to a local copy.
 
 ## Import and Export
 
-The current UI exposes report export affordances, but import/export of business records is not implemented yet.
+The inventory, invoice, bill, payroll, and summary screens can export the active business's saved data as CSV using the native save dialog. The typed main-process export API also supports JSON and a combined business export. There is no import flow; do not treat a downloaded CSV as a restorable backup. Use the database or local-data backup procedures above for restore.
 
 ## Scope
 
-Data is scoped to the active authenticated Rowboat user, with an isolated local scope while signed out. The first release uses one default business per user; multi-business selection and shared-account access controls remain future work.
+Records are scoped to the active authenticated Rowboat user and business; signed-out use has its own local scope. PostgreSQL migrations have not been verified against a production Azure server in this change. Dedicated relational entity tables, import workflows, shared-account access, and row-level CRUD IPC are not yet implemented.

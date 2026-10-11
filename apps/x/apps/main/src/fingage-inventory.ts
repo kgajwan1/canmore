@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IPCChannels } from '@x/shared/dist/ipc.js';
 
-type BusinessSnapshot = IPCChannels['fingage:businessSave']['req'];
+type BusinessSnapshot = Omit<IPCChannels['fingage:businessSave']['req'], 'businessId'>;
 type MovementCommand = IPCChannels['fingage:inventoryMovementCommit']['req'];
 type MovementResult = IPCChannels['fingage:inventoryMovementCommit']['res'];
 
