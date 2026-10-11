@@ -130,42 +130,49 @@ interface RowboatApi {
 
 ### 4. Persist FinGage Business Data
 
-**Goal:** Replace the current in-memory mock state with durable business records.
+**Goal:** Make the business data already shown in FinGage durable and safely scoped. Keep Azure operations and feature-specific data models bounded so this task can unblock the product without absorbing Tasks 5–9.
 
-**Implementation progress:** FinGage now isolates data by active Rowboat user and business, supports business creation/selection, and exports saved inventory, invoices, bills, payroll, and summary data through the native save dialog. PostgreSQL migrations 4–5 move validated snapshot data into entity/record-keyed JSONB rows with stable ordering; the old snapshot table is retained as a one-time migration source, and inventory movements remain a dedicated immutable transactional ledger. The renderer still commits typed whole-business snapshots rather than granular record mutations. Dedicated relational schemas for all planned entity types, granular CRUD IPC integrated with each screen, production Azure migration/restore verification, and import remain outstanding; Task 4 is still in progress.
+**Implementation progress:** User/business scoping, business selection, entity-keyed PostgreSQL JSONB persistence, inventory movement auditing, and CSV exports are implemented. Legacy snapshots migrate on first read. The renderer still commits typed whole-business snapshots instead of granular CRUD operations. Production Azure verification is not complete.
 
-**Azure PostgreSQL workstream:**
+**Overall status:** In progress (4A in progress; 4B pending).
 
-- Use Azure Database for PostgreSQL – Flexible Server as the production business-record store.
-- Define migrations for businesses, products, inventory locations and movements, restock orders and lines, customers, invoices, vendors, bills, employees, payroll summaries, tax periods, and tax payments.
-- Scope every business record by `business_id` and enforce the active Rowboat user’s access in the main-process domain layer.
-- Keep `FINGAGE_DATABASE_URL` in a local ignored environment file or the deployment secret store; it is available only to the Electron main process and never exposed through preload or renderer state.
-- Replace snapshot reads and writes with validated domain operations through typed IPC. The local snapshot is a migration source only.
-- Require TLS, use a least-privilege application database user, and document backup, restore, migration, and connection-failure behavior.
+#### 4A. Core Business Persistence
 
-**Initial entities:**
+**Scope:**
 
-- Business profile and tax identity
-- Products and inventory locations
-- Inventory movements
-- Sales and invoices
-- Purchases, expenses, and bills
-- Vendors and suppliers
-- Employees and payroll summaries
-- Tax periods and payments
+- Persist only records already represented in current FinGage screens: business profile, products/inventory, inventory movements, invoices, bills, employees/payroll summaries, filing-deadline display records, low-stock actions, and basic restock-order state.
+- Provide validated typed domain operations for create, update, and delete; connect the current screens to those operations rather than relying on whole-snapshot replacement.
+- Scope reads and writes by authenticated Rowboat user and explicit business ID in the main process.
+- Keep local persistence for offline/development use and migrate existing snapshots without losing data.
+- Maintain the existing export affordances and document that exports are not backups.
 
 **Acceptance criteria:**
 
-- Data survives application restart.
-- Create, update, and delete operations have validation.
-- Records are scoped to the active business/user.
-- Existing FinGage screens read from the persistence layer rather than `INITIAL_*` constants.
-- Azure PostgreSQL migrations run successfully and records are isolated by `business_id`.
-- Import/export and backup behavior is documented.
+- Current screen records survive restart and no longer reset to mock constants.
+- Create, update, and delete inputs/outputs are schema-validated.
+- Cross-user and cross-business access is rejected; inventory movements remain immutable and transactional.
+- Snapshot migration is idempotent and preserves record order and IDs.
 
-**Depends on:** Task 2.
+**Status:** In progress.
 
-**Status:** In progress — not complete; the remaining acceptance criteria are listed above.
+#### 4B. Azure Production Readiness
+
+**Scope:**
+
+- Use Azure Database for PostgreSQL – Flexible Server for production storage; keep `FINGAGE_DATABASE_URL` main-process-only and out of source control.
+- Finalize relational tables and migrations for the core records in 4A only. Feature-specific entities belong to their owning tasks below.
+- Require TLS and a least-privilege application role.
+- Verify migrations and scoped access against an isolated Azure test database; document backup, restore, migration rollout, and connection-failure procedures.
+
+**Acceptance criteria:**
+
+- Core migrations run and enforce `business_id` plus owner scope in an isolated Azure test environment.
+- Backup/restore and connection-failure behavior is documented and exercised.
+- Production credentials remain deployment secrets and are never exposed through preload or renderer state.
+
+**Status:** Pending.
+
+**Depends on:** Task 2 for 4A; 4A for 4B.
 
 ### 5. Expose Rowboat Integrations Inside FinGage
 
@@ -185,6 +192,7 @@ interface RowboatApi {
 - Reuse Rowboat connection and permission flows behind FinGage panels.
 - Show connection state and last sync time in FinGage.
 - Define which external data can be imported into business records.
+- Own connector-specific import and review flows; persist approved imports through the Task 4A domain API rather than adding connector fields to the core data schema.
 - Add an Email supplier action that creates an editable Rowboat email draft with the supplier, SKU, item name, requested quantity, and purchase-order context.
 - Keep unsupported providers clearly labeled instead of presenting fake integration controls.
 
@@ -195,7 +203,7 @@ interface RowboatApi {
 - Supplier emails remain editable and require explicit user send confirmation.
 - Connector failures are visible and recoverable.
 
-**Depends on:** Tasks 3 and 4.
+**Depends on:** Tasks 3, 4A, and 7.
 
 ### 6. Add the Contextual Support Assistant
 
@@ -209,6 +217,7 @@ interface RowboatApi {
 - Support approval flows for actions that change data or contact external services.
 - Add a read-only voice inventory availability assistant using OpenAI's voice API. The first release answers for one configured inventory location; keep location explicit in the domain/API contract so multiple locations can be supported later.
 - Let the model request availability only through a narrow, validated tool backed by the FinGage domain layer. The main process performs a business-scoped PostgreSQL read; database credentials and unrestricted query access are never exposed to the model or renderer.
+- Own the configured inventory location and reserved/committed quantity model required for availability. Persist those feature-specific records through Task 4A's domain API rather than expanding Task 4's base schema.
 - Calculate available quantity as on-hand quantity minus reserved or committed quantity. Include the configured location in the answer, and ask a clarifying question when the requested item cannot be resolved unambiguously.
 
 **Acceptance criteria:**
@@ -222,7 +231,7 @@ interface RowboatApi {
 - The assistant cannot mutate business data without explicit approval.
 - Errors and unavailable integrations produce useful user-facing states.
 
-**Depends on:** Tasks 3 and 4.
+**Depends on:** Tasks 3 and 4A.
 
 ### 7. Add the Browser Controller Surface
 
@@ -233,6 +242,7 @@ interface RowboatApi {
 - Open the existing Electron `WebContentsView` through the typed API.
 - Present it as a panel or controlled utility surface within FinGage.
 - Preserve authentication, tab state, bounds, and visibility behavior.
+- Own supplier procurement details, purchase-order line relationships, and browser-cart context beyond Task 4A's basic restock-order state; persist the extension through Task 4A's domain API rather than adding purchasing entities to Task 4's base schema.
 - Add a supplier-procurement flow that opens a supported supplier site, prepares a browser cart, and imports purchase context only after user confirmation.
 - Optionally add OpenAI-powered voice entry that resolves an item, quantity, and action, then hands the request to the browser or email approval flow.
 - Pass browser results to the support agent only with user-visible context.
@@ -245,7 +255,7 @@ interface RowboatApi {
 - Supplier cart preparation and checkout require a user-visible review; payment or order submission never occurs without explicit confirmation.
 - Voice entry is optional and requires a visible confirmation of the resolved supplier, SKU, quantity, and action before any external operation.
 
-**Depends on:** Task 3.
+**Depends on:** Tasks 3 and 4A.
 
 ### 8. Build the Predictive Analytics Foundation
 
@@ -266,7 +276,7 @@ interface RowboatApi {
 - Define analytics inputs and output schemas.
 - Start with deterministic calculations and transparent assumptions.
 - Add confidence, evidence, time horizon, and model version to each insight.
-- Store generated insights so users can review history.
+- Own persistence and history for generated insights; consume business records through Task 4A without placing insight tables in the core business schema.
 - Let Rowboat explain insights and enrich them with Slack, email, calendar, and browser context.
 
 **Acceptance criteria:**
@@ -276,7 +286,7 @@ interface RowboatApi {
 - Users can dismiss, approve, or act on recommendations.
 - Analytics can be tested with fixed fixtures and edge cases.
 
-**Depends on:** Task 4.
+**Depends on:** Task 4A.
 
 ### 9. Add Taxation Workflows Safely
 
@@ -298,6 +308,7 @@ interface RowboatApi {
 - Make jurisdiction and tax-year assumptions explicit.
 - Separate recorded values, estimates, and external tax rules.
 - Add review and approval before any filing or external submission.
+- Own tax-specific records such as tax periods and payments, and accountant-ready exports; store them through Task 4A's domain API without expanding Task 4's core schema.
 - Evaluate a tax rules/provider integration before implementing filing.
 
 **Acceptance criteria:**
@@ -307,7 +318,7 @@ interface RowboatApi {
 - No tax submission occurs without explicit confirmation.
 - A user can export records for an accountant.
 
-**Depends on:** Tasks 4 and 8.
+**Depends on:** Tasks 4A and 8.
 
 ### 10. Test, Package, and Document
 
@@ -320,6 +331,7 @@ interface RowboatApi {
 - Add IPC contract tests and permission tests.
 - Run Electron development and packaging checks.
 - Document local services, environment variables, migrations, and recovery.
+- Complete Task 4B Azure migration, backup/restore, and connection-failure verification before release.
 - Keep the root standalone FinGage prototype only if it has a defined purpose; otherwise remove it after migration.
 
 **Acceptance criteria:**
@@ -329,7 +341,7 @@ interface RowboatApi {
 - A fresh checkout can install and run the integrated app.
 - The plan is updated with completed tasks and known gaps.
 
-**Depends on:** Tasks 2 through 9.
+**Depends on:** Tasks 2 through 9 and Task 4B.
 
 ## Decision Log
 
@@ -352,10 +364,11 @@ interface RowboatApi {
 - **2026-10-07:** Supplier email is an editable Rowboat draft requiring explicit user send confirmation; it belongs to Task 5.
 - **2026-10-07:** Voice ordering is a non-P0 Task 7 enhancement and must require visible confirmation before creating an external request or browser action.
 - **2026-10-09:** The initial voice inventory assistant answers availability for one configured location, with availability calculated as on-hand quantity minus reserved or committed quantity. Keep location explicit in the contract for later multi-location support; availability lookups are read-only.
+- **2026-10-11:** Split persistence into Task 4A (core current-screen records and CRUD) and Task 4B (Azure production readiness). Connector imports, inventory reservations/locations, procurement records, insight history, and tax-specific records belong to Tasks 5–9 respectively.
 
-## Task 4 PR Roadmap (PRs 1–5 Complete; Task 4 In Progress)
+## Task 4A PR Roadmap (PRs 1–5 Complete; Task 4A In Progress)
 
-The five-PR handoff sequence below is complete. Follow-up work delivered multi-business selection and CSV/JSON export affordances, but the broader “Persist FinGage Business Data” task remains open for dedicated relational entity schemas, granular CRUD IPC integrated with the renderer, production Azure verification, and import support.
+The five-PR handoff sequence below is complete. Follow-up work delivered multi-business selection and CSV/JSON export affordances. Task 4A remains open for granular CRUD IPC integrated with current record screens; Task 4B owns dedicated core relational schemas and Azure migration/restore verification. Feature-specific imports and schemas are owned by Tasks 5–9.
 
 ### PR 1 — Foundation Hardening (Complete)
 
