@@ -132,9 +132,9 @@ interface RowboatApi {
 
 **Goal:** Make the business data already shown in FinGage durable and safely scoped. Keep Azure operations and feature-specific data models bounded so this task can unblock the product without absorbing Tasks 5–9.
 
-**Implementation progress:** User/business scoping, business selection, entity-keyed PostgreSQL JSONB persistence, inventory movement auditing, and CSV exports are implemented. Legacy snapshots migrate on first read. The renderer still commits typed whole-business snapshots instead of granular CRUD operations. Production Azure verification is not complete.
+**Implementation progress:** User/business scoping, business selection, entity-keyed PostgreSQL JSONB persistence, validated per-record create/update/delete mutations, atomic local writes, inventory movement auditing, and CSV exports are implemented. Legacy snapshots migrate on first read while preserving IDs and ordering. Production Azure verification is not complete.
 
-**Overall status:** In progress (4A in progress; 4B pending).
+**Overall status:** In progress (4A complete; 4B pending).
 
 #### 4A. Core Business Persistence
 
@@ -153,7 +153,7 @@ interface RowboatApi {
 - Cross-user and cross-business access is rejected; inventory movements remain immutable and transactional.
 - Snapshot migration is idempotent and preserves record order and IDs.
 
-**Status:** In progress.
+**Status:** Complete.
 
 #### 4B. Azure Production Readiness
 

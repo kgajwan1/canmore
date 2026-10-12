@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { IPCChannels } from '@x/shared/dist/ipc.js';
 import { 
   INITIAL_STATS, 
   INITIAL_INVOICES, 
@@ -46,7 +47,45 @@ import type { ToastMessage } from './components/Toast';
 import { RowboatHostPanel } from './components/RowboatHostPanel';
 import { deriveOperatingStats } from './operatingStats';
 
-function createEmptyBusinessSnapshot(businessName: string) {
+type BusinessSnapshot = NonNullable<IPCChannels['fingage:businessLoad']['res']['snapshot']>;
+type BusinessMutation = IPCChannels['fingage:businessMutate']['req']['mutations'][number];
+
+function snapshotCreateMutations(snapshot: BusinessSnapshot): BusinessMutation[] {
+  const mutations: BusinessMutation[] = [];
+  if (snapshot.profile) mutations.push({ entity: 'profile', action: 'create', record: snapshot.profile });
+  mutations.push({ entity: 'stats', action: 'create', record: snapshot.stats });
+  for (const [entity, records] of [
+    ['inventoryItems', snapshot.inventoryItems],
+    ['lowStockActions', snapshot.lowStockActions],
+    ['restockOrders', snapshot.restockOrders ?? []],
+    ['invoices', snapshot.invoices],
+    ['bills', snapshot.bills],
+    ['employees', snapshot.employees],
+    ['deadlines', snapshot.deadlines],
+  ] as const) {
+    for (const record of [...records].reverse()) {
+      mutations.push({ entity, action: 'create', record } as BusinessMutation);
+    }
+  }
+  return mutations;
+}
+
+function createInitialBusinessSnapshot(): BusinessSnapshot {
+  return {
+    profile: { ...INITIAL_BUSINESS_PROFILE },
+    stats: INITIAL_STATS,
+    invoices: INITIAL_INVOICES,
+    bills: INITIAL_BILLS,
+    inventoryItems: INITIAL_MOST_USED_ITEMS,
+    inventoryMovements: [],
+    lowStockActions: INITIAL_LOW_STOCK_ALERTS,
+    restockOrders: [],
+    employees: INITIAL_EMPLOYEES,
+    deadlines: INITIAL_TAX_DEADLINES,
+  };
+}
+
+function createEmptyBusinessSnapshot(businessName: string): BusinessSnapshot {
   return {
     profile: { ...INITIAL_BUSINESS_PROFILE, businessName },
     stats: {
@@ -74,6 +113,18 @@ function createEmptyBusinessSnapshot(businessName: string) {
     restockOrders: [],
     employees: [],
     deadlines: [],
+  };
+}
+
+function withOperatingStats(snapshot: BusinessSnapshot): BusinessSnapshot {
+  return {
+    ...snapshot,
+    stats: deriveOperatingStats(snapshot.stats, {
+      bills: snapshot.bills,
+      inventoryItems: snapshot.inventoryItems,
+      invoices: snapshot.invoices,
+      lowStockActions: snapshot.lowStockActions,
+    }),
   };
 }
 
@@ -145,6 +196,34 @@ export default function App() {
     setDeadlines(normalized.deadlines);
   };
 
+  const statsMutationFor = (ledger: Partial<{
+    bills: BillItem[];
+    inventoryItems: InventoryItem[];
+    invoices: InvoiceItem[];
+    lowStockActions: LowStockActionItem[];
+  }> = {}): BusinessMutation => ({
+    entity: 'stats',
+    action: 'update',
+    record: deriveOperatingStats(stats, {
+      bills: ledger.bills ?? bills,
+      inventoryItems: ledger.inventoryItems ?? inventoryItems,
+      invoices: ledger.invoices ?? invoices,
+      lowStockActions: ledger.lowStockActions ?? lowStockActions,
+    }),
+  });
+
+  const persistBusinessMutations = async (businessId: string, mutations: BusinessMutation[]): Promise<boolean> => {
+    try {
+      await window.ipc.invoke('fingage:businessMutate', { businessId, mutations });
+      setPersistenceIssue(null);
+      return true;
+    } catch (error) {
+      console.error('[fingage] failed to persist business record mutation:', error);
+      setPersistenceIssue(error instanceof Error ? error.message : 'FinGage could not save your latest changes.');
+      return false;
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -157,9 +236,22 @@ export default function App() {
       setPersistenceStorage(storage);
       if (snapshot) {
         applyBusinessSnapshot(snapshot);
-      } else if (registry.activeBusinessId === 'default') {
-        const { items } = await window.ipc.invoke('fingage:inventoryLoad', null);
-        if (!cancelled && items.length > 0) setInventoryItems(items);
+      } else {
+        let initialSnapshot = createEmptyBusinessSnapshot(
+          registry.businesses.find((business) => business.id === registry.activeBusinessId)?.name ?? 'New Business',
+        );
+        if (registry.activeBusinessId === 'default') {
+          const { items } = await window.ipc.invoke('fingage:inventoryLoad', { businessId: registry.activeBusinessId });
+          initialSnapshot = {
+            ...createInitialBusinessSnapshot(),
+            inventoryItems: items.length > 0 ? items : INITIAL_MOST_USED_ITEMS,
+          };
+        }
+        initialSnapshot = withOperatingStats(initialSnapshot);
+        applyBusinessSnapshot(initialSnapshot);
+        if (!await persistBusinessMutations(registry.activeBusinessId, snapshotCreateMutations(initialSnapshot))) {
+          throw new Error('Initial FinGage records could not be saved.');
+        }
       }
       if (!cancelled) setBusinessLoaded(true);
     })().catch((error) => {
@@ -171,28 +263,6 @@ export default function App() {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    if (!businessLoaded) return;
-    void window.ipc.invoke('fingage:businessSave', {
-      businessId: activeBusinessId,
-      profile: businessProfile,
-      stats: operatingStats,
-      invoices,
-      bills,
-      inventoryItems,
-      inventoryMovements,
-      lowStockActions,
-      restockOrders,
-      employees,
-      deadlines,
-    }).then(() => {
-      setPersistenceIssue((currentIssue) => currentIssue?.startsWith('FinGage could not save') ? null : currentIssue);
-    }).catch((error) => {
-      console.error('[fingage] failed to save business data:', error);
-      setPersistenceIssue((currentIssue) => currentIssue ?? 'FinGage could not save your latest changes. Keep the app open and retry after resolving the issue.');
-    });
-  }, [activeBusinessId, bills, businessLoaded, businessProfile, deadlines, employees, inventoryItems, inventoryMovements, invoices, lowStockActions, operatingStats, restockOrders]);
 
   // Modals States
   const [newItemModalOpen, setNewItemModalOpen] = useState(false);
@@ -228,12 +298,20 @@ export default function App() {
       setPersistenceStorage(storage);
       if (snapshot) {
         applyBusinessSnapshot(snapshot);
-      } else if (businessId === 'default') {
-        const { items } = await window.ipc.invoke('fingage:inventoryLoad', null);
-        applyBusinessSnapshot(null);
-        if (items.length > 0) setInventoryItems(items);
       } else {
-        applyBusinessSnapshot(createEmptyBusinessSnapshot(business?.name ?? 'New Business'));
+        let initialSnapshot = createEmptyBusinessSnapshot(business?.name ?? 'New Business');
+        if (businessId === 'default') {
+          const { items } = await window.ipc.invoke('fingage:inventoryLoad', { businessId });
+          initialSnapshot = {
+            ...createInitialBusinessSnapshot(),
+            inventoryItems: items.length > 0 ? items : INITIAL_MOST_USED_ITEMS,
+          };
+        }
+        initialSnapshot = withOperatingStats(initialSnapshot);
+        applyBusinessSnapshot(initialSnapshot);
+        if (!await persistBusinessMutations(businessId, snapshotCreateMutations(initialSnapshot))) {
+          throw new Error('Initial FinGage records could not be saved.');
+        }
       }
       setBusinessLoaded(true);
     } catch (error) {
@@ -256,7 +334,7 @@ export default function App() {
   };
 
   // Inventory Handlers
-  const handleAddNewItem = (itemData: Omit<InventoryItem, 'id'>) => {
+  const handleAddNewItem = async (itemData: Omit<InventoryItem, 'id'>) => {
     const normalizedSku = itemData.sku.trim().toUpperCase();
     const normalizedBarcode = itemData.barcode?.trim().toUpperCase();
     const identifiers = [normalizedSku, normalizedBarcode].filter((value): value is string => Boolean(value));
@@ -270,14 +348,13 @@ export default function App() {
     }
     const newItem: InventoryItem = {
       ...itemData,
-      id: `item-${Date.now()}`,
+      id: `item-${crypto.randomUUID()}`,
     };
-    setInventoryItems((prev) => {
-      const nextItems = [newItem, ...prev];
-      return nextItems;
-    });
-    if (newItem.inStock <= newItem.threshold) {
-      setLowStockActions((prev) => [{
+    const mutations: BusinessMutation[] = [
+      { entity: 'inventoryItems', action: 'create', record: newItem },
+    ];
+    const newAlert: LowStockActionItem | undefined = newItem.inStock <= newItem.threshold
+      ? {
         id: `alert-${newItem.id}`,
         name: newItem.name,
         sku: newItem.sku,
@@ -288,8 +365,18 @@ export default function App() {
         unitCost: newItem.unitPrice,
         supplier: 'Unassigned supplier',
         suggestedReorder: Math.max(newItem.threshold * 2 - newItem.inStock, newItem.threshold),
-      }, ...prev]);
+      }
+      : undefined;
+    const nextItems = [newItem, ...inventoryItems];
+    const nextAlerts = newAlert ? [newAlert, ...lowStockActions] : lowStockActions;
+    if (newAlert) mutations.push({ entity: 'lowStockActions', action: 'create', record: newAlert });
+    mutations.push(statsMutationFor({ inventoryItems: nextItems, lowStockActions: nextAlerts }));
+    if (!await persistBusinessMutations(activeBusinessId, mutations)) {
+      addToast('error', 'The inventory item could not be saved.');
+      return;
     }
+    setInventoryItems(nextItems);
+    if (newAlert) setLowStockActions(nextAlerts);
     addToast('success', `Created inventory SKU "${newItem.name}" (#${newItem.sku})`);
   };
 
@@ -298,6 +385,7 @@ export default function App() {
     action: InventoryMovement['action'];
     quantity: number;
     reason: string;
+    restockOrderId?: string;
   }): Promise<boolean> => {
     try {
       const result = await window.ipc.invoke('fingage:inventoryMovementCommit', {
@@ -306,6 +394,10 @@ export default function App() {
       });
       setInventoryItems((previous) => previous.map((item) => item.id === result.item.id ? result.item : item));
       setLowStockActions(result.lowStockActions);
+      const updatedRestockOrder = result.restockOrder;
+      if (updatedRestockOrder) {
+        setRestockOrders((previous) => previous.map((order) => order.id === updatedRestockOrder.id ? updatedRestockOrder : order));
+      }
       setInventoryMovements((previous) => [result.movement, ...previous]);
       addToast('success', `${result.item.name} ${command.action === 'sell' ? 'sold' : command.action === 'remove' ? 'removed' : command.action === 'adjust' ? 'adjusted' : command.action === 'transfer' ? 'transferred' : 'received'}: ${Math.abs(result.movement.quantityDelta)} unit(s).`);
       return true;
@@ -320,13 +412,13 @@ export default function App() {
     setRestockModalItem(actionItem);
   };
 
-  const handleConfirmRestock = (
+  const handleConfirmRestock = async (
     actionItem: LowStockActionItem,
     quantity: number,
     shippingMethod: RestockOrder['shippingMethod'],
   ) => {
-    setRestockOrders((prev) => [{
-      id: `restock-${Date.now()}`,
+    const order: RestockOrder = {
+      id: `restock-${crypto.randomUUID()}`,
       sku: actionItem.sku,
       itemName: actionItem.name,
       supplier: actionItem.supplier,
@@ -335,7 +427,12 @@ export default function App() {
       shippingMethod,
       status: 'ordered',
       orderedAt: new Date().toISOString(),
-    }, ...prev]);
+    };
+    if (!await persistBusinessMutations(activeBusinessId, [{ entity: 'restockOrders', action: 'create', record: order }])) {
+      addToast('error', 'The restock order could not be saved.');
+      return;
+    }
+    setRestockOrders((prev) => [order, ...prev]);
     addToast('success', `Restock PO created for ${quantity} units of ${actionItem.name}. Receive it to update inventory.`);
   };
 
@@ -354,13 +451,11 @@ export default function App() {
       action: 'receive',
       quantity: order.quantity,
       reason: `Received restock order ${order.id}`,
+      restockOrderId: order.id,
     });
     if (!movementSaved) return;
 
     const updatedStock = inventoryItem.inStock + order.quantity;
-    setRestockOrders((prev) => prev.map((candidate) => candidate.id === orderId
-      ? { ...candidate, status: 'received', receivedAt: new Date().toISOString() }
-      : candidate));
     addToast('success', `Received ${order.quantity} units of ${order.itemName}. Inventory now shows ${updatedStock} units.`);
   };
 
@@ -369,51 +464,94 @@ export default function App() {
     setSendReminderModalInvoice(invoice);
   };
 
-  const handleConfirmSendReminder = (invoice: InvoiceItem) => {
-    setInvoices((prev) =>
-      prev.map((inv) =>
-        inv.id === invoice.id ? { ...inv, status: 'reminded' } : inv
-      )
-    );
+  const handleConfirmSendReminder = async (invoice: InvoiceItem) => {
+    const updatedInvoice = { ...invoice, status: 'reminded' as const };
+    const nextInvoices = invoices.map((inv) => inv.id === invoice.id ? updatedInvoice : inv);
+    if (!await persistBusinessMutations(activeBusinessId, [
+      { entity: 'invoices', action: 'update', record: updatedInvoice },
+      statsMutationFor({ invoices: nextInvoices }),
+    ])) {
+      addToast('error', 'The invoice reminder status could not be saved.');
+      return;
+    }
+    setInvoices(nextInvoices);
     addToast('info', `Payment reminder sent to ${invoice.client} for invoice ${invoice.invoiceNumber}`);
   };
 
-  const handleMarkInvoicePaid = (invoiceId: string) => {
-    setInvoices((prev) =>
-      prev.map((inv) =>
-        inv.id === invoiceId ? { ...inv, status: 'paid', isOverdue: false } : inv
-      )
-    );
+  const handleMarkInvoicePaid = async (invoiceId: string) => {
+    const invoice = invoices.find((candidate) => candidate.id === invoiceId);
+    if (!invoice) return;
+    const updatedInvoice = { ...invoice, status: 'paid' as const, isOverdue: false };
+    const nextInvoices = invoices.map((candidate) => candidate.id === invoiceId ? updatedInvoice : candidate);
+    if (!await persistBusinessMutations(activeBusinessId, [
+      { entity: 'invoices', action: 'update', record: updatedInvoice },
+      statsMutationFor({ invoices: nextInvoices }),
+    ])) {
+      addToast('error', 'The invoice status could not be saved.');
+      return;
+    }
+    setInvoices(nextInvoices);
     addToast('success', 'Invoice marked as paid! Revenue ledger updated.');
   };
 
-  const handleNewInvoice = (newInvData: Omit<InvoiceItem, 'id'>) => {
+  const handleNewInvoice = async (newInvData: Omit<InvoiceItem, 'id'>) => {
     const newInv: InvoiceItem = {
       ...newInvData,
-      id: `inv-${Date.now()}`,
+      id: `inv-${crypto.randomUUID()}`,
     };
-    setInvoices((prev) => [newInv, ...prev]);
+    const nextInvoices = [newInv, ...invoices];
+    if (!await persistBusinessMutations(activeBusinessId, [
+      { entity: 'invoices', action: 'create', record: newInv },
+      statsMutationFor({ invoices: nextInvoices }),
+    ])) {
+      addToast('error', 'The invoice could not be saved.');
+      return;
+    }
+    setInvoices(nextInvoices);
     addToast('success', `Issued invoice ${newInv.invoiceNumber} for $${newInv.amount.toLocaleString()}`);
   };
 
   // Bills & Payables Handlers
-  const handlePayBill = (billId: string) => {
-    const billToPay = bills.find((b) => b.id === billId);
+  const handlePayBill = async (billId: string) => {
+    const billToPay = bills.find((bill) => bill.id === billId);
     if (!billToPay) return;
-
-    setBills((prev) =>
-      prev.map((b) => (b.id === billId ? { ...b, status: 'paid' } : b))
-    );
+    const updatedBill = { ...billToPay, status: 'paid' as const };
+    const nextBills = bills.map((bill) => bill.id === billId ? updatedBill : bill);
+    if (!await persistBusinessMutations(activeBusinessId, [
+      { entity: 'bills', action: 'update', record: updatedBill },
+      statsMutationFor({ bills: nextBills }),
+    ])) {
+      addToast('error', 'The bill status could not be saved.');
+      return;
+    }
+    setBills(nextBills);
     addToast('success', `Settled bill for ${billToPay.vendor} ($${billToPay.amount.toLocaleString()})`);
   };
 
-  const handleNewBill = (newBillData: Omit<BillItem, 'id'>) => {
+  const handleNewBill = async (newBillData: Omit<BillItem, 'id'>) => {
     const newBill: BillItem = {
       ...newBillData,
-      id: `bill-${Date.now()}`,
+      id: `bill-${crypto.randomUUID()}`,
     };
-    setBills((prev) => [newBill, ...prev]);
+    const nextBills = [newBill, ...bills];
+    if (!await persistBusinessMutations(activeBusinessId, [
+      { entity: 'bills', action: 'create', record: newBill },
+      statsMutationFor({ bills: nextBills }),
+    ])) {
+      addToast('error', 'The bill could not be saved.');
+      return;
+    }
+    setBills(nextBills);
     addToast('success', `Logged bill for ${newBill.vendor} ($${newBill.amount.toLocaleString()})`);
+  };
+
+  const handleSaveProfile = async (nextProfile: BusinessProfile) => {
+    if (!await persistBusinessMutations(activeBusinessId, [{ entity: 'profile', action: 'update', record: nextProfile }])) {
+      addToast('error', 'The business profile could not be saved.');
+      return;
+    }
+    setBusinessProfile(nextProfile);
+    addToast('success', 'Entity profile settings successfully saved!');
   };
 
   // Payroll Handlers
@@ -558,10 +696,7 @@ export default function App() {
             <ProfileSettingsScreen
               profile={businessProfile}
               onOpenUpgradeModal={() => setUpgradePlanModalOpen(true)}
-              onSaveProfile={(nextProfile) => {
-                setBusinessProfile(nextProfile);
-                addToast('success', 'Entity profile settings successfully saved!');
-              }}
+              onSaveProfile={handleSaveProfile}
             />
           )}
         </main>

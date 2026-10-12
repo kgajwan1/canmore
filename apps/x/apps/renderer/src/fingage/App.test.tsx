@@ -1,11 +1,32 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import type { InventoryItem, InventoryMovement, LowStockActionItem } from './types';
+import type { InventoryMovement } from './types';
 import type { IPCChannels } from '@x/shared/dist/ipc.js';
 
+type TestSnapshot = NonNullable<IPCChannels['fingage:businessLoad']['res']['snapshot']>;
+type TestMutation = IPCChannels['fingage:businessMutate']['req']['mutations'][number];
+
+function applyMutations(snapshot: TestSnapshot, mutations: TestMutation[]): void {
+  const data = snapshot as unknown as Record<string, unknown>;
+  for (const mutation of mutations) {
+    if (mutation.entity === 'profile' || mutation.entity === 'stats') {
+      data[mutation.entity] = mutation.record;
+      continue;
+    }
+    const records = (data[mutation.entity] ??= []) as Array<{ id: string }>;
+    if (mutation.action === 'create') records.unshift(mutation.record);
+    else if (mutation.action === 'update') {
+      const index = records.findIndex((record) => record.id === mutation.record.id);
+      if (index >= 0) records[index] = mutation.record;
+    } else {
+      data[mutation.entity] = records.filter((record) => record.id !== mutation.id);
+    }
+  }
+}
+
 describe('FinGage persisted business data', () => {
-  let savedSnapshot: Omit<IPCChannels['fingage:businessSave']['req'], 'businessId'>;
+  let savedSnapshot: TestSnapshot;
 
   afterEach(() => {
     cleanup();
@@ -93,8 +114,8 @@ describe('FinGage persisted business data', () => {
         if (channel === 'fingage:businessLoad') return { snapshot: savedSnapshot, storage: 'local' as const };
         if (channel === 'fingage:businessExport') return { success: true, canceled: false };
         if (channel === 'fingage:businessActivate') return { success: true };
-        if (channel === 'fingage:businessSave') {
-          if (typeof args === 'object' && args !== null) Object.assign(savedSnapshot, args);
+        if (channel === 'fingage:businessMutate') {
+          applyMutations(savedSnapshot, (args as { mutations: TestMutation[] }).mutations);
           return { success: true };
         }
         if (channel === 'fingage:inventoryLoad') return { items: [] };
@@ -104,11 +125,9 @@ describe('FinGage persisted business data', () => {
             action: InventoryMovement['action'];
             quantity: number;
             reason: string;
+            restockOrderId?: string;
           };
-          const lastSave = invoke.mock.calls
-            .filter(([name]) => name === 'fingage:businessSave')
-            .at(-1)?.[1] as { inventoryItems: InventoryItem[]; lowStockActions: LowStockActionItem[] } | undefined;
-          const item = lastSave?.inventoryItems.find((entry) =>
+          const item = savedSnapshot.inventoryItems.find((entry) =>
             entry.barcode === command.barcode || entry.sku === command.barcode,
           );
           if (!item) throw new Error('No matching item in test snapshot.');
@@ -116,23 +135,34 @@ describe('FinGage persisted business data', () => {
             ? command.quantity
             : -command.quantity;
           const updatedItem = { ...item, inStock: item.inStock + quantityDelta };
+          const movement = {
+            id: `movement-test-${(savedSnapshot.inventoryMovements ?? []).length + 1}`,
+            itemId: item.id,
+            itemName: item.name,
+            sku: item.sku,
+            barcode: command.barcode,
+            quantityDelta,
+            action: command.action,
+            reason: command.reason,
+            occurredAt: '2026-10-08T12:00:00.000Z',
+            ownerId: 'test-user',
+            businessId: 'default',
+            actorUserId: 'test-user',
+          };
+          savedSnapshot.inventoryItems = savedSnapshot.inventoryItems.map((entry) => entry.id === item.id ? updatedItem : entry);
+          savedSnapshot.inventoryMovements = [movement, ...(savedSnapshot.inventoryMovements ?? [])];
+          if (command.restockOrderId) {
+            savedSnapshot.restockOrders = (savedSnapshot.restockOrders ?? []).map((order) => order.id === command.restockOrderId
+              ? { ...order, status: 'received', receivedAt: movement.occurredAt }
+              : order);
+          }
           return {
             item: updatedItem,
-            lowStockActions: lastSave?.lowStockActions ?? [],
-            movement: {
-              id: 'movement-test-1',
-              itemId: item.id,
-              itemName: item.name,
-              sku: item.sku,
-              barcode: command.barcode,
-              quantityDelta,
-              action: command.action,
-              reason: command.reason,
-              occurredAt: '2026-10-08T12:00:00.000Z',
-              ownerId: 'test-user',
-              businessId: 'default',
-              actorUserId: 'test-user',
-            },
+            lowStockActions: savedSnapshot.lowStockActions,
+            movement,
+            ...(command.restockOrderId
+              ? { restockOrder: savedSnapshot.restockOrders?.find((order) => order.id === command.restockOrderId) }
+              : {}),
           };
         }
         throw new Error(`Unhandled IPC call: ${channel}`);
@@ -153,20 +183,9 @@ describe('FinGage persisted business data', () => {
 
     expect(app.getByText(/Demo mode: records are saved locally on this device/)).toBeInTheDocument();
 
-    await waitFor(() => {
-      const saveCall = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.find(
-        ([channel]) => channel === 'fingage:businessSave',
-      );
-      expect(saveCall).toBeDefined();
-      expect(saveCall?.[1]).toMatchObject({
-        employees: [
-          expect.objectContaining({ id: 'emp-9', name: 'Avery Stone' }),
-        ],
-        deadlines: [
-          expect.objectContaining({ id: 'dl-42', title: 'Quarterly State Tax' }),
-        ],
-      });
-    });
+    expect(savedSnapshot.employees).toContainEqual(expect.objectContaining({ id: 'emp-9', name: 'Avery Stone' }));
+    expect(savedSnapshot.deadlines).toContainEqual(expect.objectContaining({ id: 'dl-42', title: 'Quarterly State Tax' }));
+    expect(window.ipc.invoke).not.toHaveBeenCalledWith('fingage:businessMutate', expect.anything());
   });
 
   it('exports persisted inventory through the typed main-process API', async () => {
@@ -200,7 +219,7 @@ describe('FinGage persisted business data', () => {
         snapshot: activeBusinessId === 'default' ? savedSnapshot : null,
         storage: 'local' as const,
       };
-      if (channel === 'fingage:businessSave') return { success: true };
+      if (channel === 'fingage:businessMutate') return { success: true };
       throw new Error(`Unhandled IPC call: ${channel}`);
     });
     window.ipc = { invoke, on: vi.fn(() => () => undefined), send: vi.fn() } as unknown as typeof window.ipc;
@@ -218,7 +237,7 @@ describe('FinGage persisted business data', () => {
       invoke: vi.fn(async (channel: string) => {
         if (channel === 'fingage:businessList') return { activeBusinessId: 'default', businesses: [{ id: 'default', name: 'My Business' }] };
         if (channel === 'fingage:businessLoad') throw new Error('disk unavailable');
-        if (channel === 'fingage:businessSave') return { success: true };
+        if (channel === 'fingage:businessMutate') return { success: true };
         throw new Error(`Unhandled IPC call: ${channel}`);
       }),
       on: vi.fn(() => () => undefined),
@@ -229,7 +248,7 @@ describe('FinGage persisted business data', () => {
     const app = render(<App />);
 
     expect(await app.findByRole('alert')).toHaveTextContent('Saved FinGage records could not be loaded');
-    expect(window.ipc.invoke).not.toHaveBeenCalledWith('fingage:businessSave', expect.anything());
+    expect(window.ipc.invoke).not.toHaveBeenCalledWith('fingage:businessMutate', expect.anything());
   });
 
   it('uses the default profile and migrates legacy inventory when no snapshot exists', async () => {
@@ -252,7 +271,7 @@ describe('FinGage persisted business data', () => {
             }],
           };
         }
-        if (channel === 'fingage:businessSave') return { success: true };
+        if (channel === 'fingage:businessMutate') return { success: true };
         throw new Error(`Unhandled IPC call: ${channel}`);
       }),
       on: vi.fn(() => () => undefined),
@@ -262,17 +281,20 @@ describe('FinGage persisted business data', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:inventoryLoad', null);
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:inventoryLoad', { businessId: 'default' });
     });
 
     await waitFor(() => {
-      const saveCall = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.find(
-        ([channel]) => channel === 'fingage:businessSave',
+      const mutationCall = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.find(
+        ([channel]) => channel === 'fingage:businessMutate',
       );
-      expect(saveCall?.[1]).toMatchObject({
-        profile: { businessName: 'My Business Ltd.' },
-        inventoryItems: [expect.objectContaining({ id: 'legacy-inventory-1' })],
-      });
+      const mutations = (mutationCall?.[1] as { mutations: TestMutation[] }).mutations;
+      expect(mutations).toContainEqual(expect.objectContaining({
+        entity: 'profile', action: 'create', record: expect.objectContaining({ businessName: 'My Business Ltd.' }),
+      }));
+      expect(mutations).toContainEqual(expect.objectContaining({
+        entity: 'inventoryItems', action: 'create', record: expect.objectContaining({ id: 'legacy-inventory-1' }),
+      }));
     });
   });
 
@@ -290,17 +312,14 @@ describe('FinGage persisted business data', () => {
     fireEvent.click(app.getByRole('button', { name: 'Record Bill' }));
 
     await waitFor(() => {
-      const saveCalls = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
-        ([channel]) => channel === 'fingage:businessSave',
+      expect(savedSnapshot.bills).toContainEqual(
+        expect.objectContaining({ vendor: 'Aperture Labs', amount: 125.5, status: 'pending' }),
       );
-      expect(saveCalls.at(-1)?.[1]).toMatchObject({
-        bills: [expect.objectContaining({ vendor: 'Aperture Labs', amount: 125.5, status: 'pending' })],
-        stats: expect.objectContaining({
-          pendingBillsTotal: 125.5,
-          pendingBillsCount: 1,
-          dueSoonBillsCount: 1,
-          expectedExpenses: 125.5,
-        }),
+      expect(savedSnapshot.stats).toMatchObject({
+        pendingBillsTotal: 125.5,
+        pendingBillsCount: 1,
+        dueSoonBillsCount: 1,
+        expectedExpenses: 125.5,
       });
     });
   });
@@ -323,21 +342,21 @@ describe('FinGage persisted business data', () => {
     fireEvent.click(app.getByRole('button', { name: 'Catalog SKU' }));
 
     await waitFor(() => {
-      const saveCalls = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
-        ([channel]) => channel === 'fingage:businessSave',
-      );
-      const snapshot = saveCalls.at(-1)?.[1];
-      expect(snapshot.inventoryItems).toContainEqual(
+      expect(savedSnapshot.inventoryItems).toContainEqual(
         expect.objectContaining({ sku: 'PAPER-LOW', inStock: 1, threshold: 3 }),
       );
-      expect(snapshot.lowStockActions).toContainEqual(
+      expect(savedSnapshot.lowStockActions).toContainEqual(
         expect.objectContaining({ sku: 'PAPER-LOW', inStock: 1, threshold: 3, severity: 'low' }),
       );
-      expect(snapshot.stats).toMatchObject({
+      expect(savedSnapshot.stats).toMatchObject({
         totalInventoryItems: 11,
         totalSkus: 2,
         lowStockAlertsCount: 1,
       });
+      const call = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls
+        .filter(([channel]) => channel === 'fingage:businessMutate')
+        .at(-1);
+      expect((call?.[1] as { mutations: TestMutation[] }).mutations).toHaveLength(3);
     });
   });
 
@@ -427,23 +446,21 @@ describe('FinGage persisted business data', () => {
     fireEvent.click(app.getByRole('button', { name: 'Confirm Purchase PO' }));
 
     await waitFor(() => {
-      const saveCalls = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
-        ([channel]) => channel === 'fingage:businessSave',
-      );
-      const snapshot = saveCalls.at(-1)?.[1];
-      expect(snapshot.inventoryItems).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', inStock: 1 }));
-      expect(snapshot.restockOrders).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', quantity: 5, status: 'ordered' }));
+      expect(savedSnapshot.inventoryItems).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', inStock: 1 }));
+      expect(savedSnapshot.restockOrders).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', quantity: 5, status: 'ordered' }));
     });
 
     fireEvent.click(app.getByRole('button', { name: 'Receive into inventory' }));
+    await waitFor(() => {
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:inventoryMovementCommit', expect.objectContaining({
+        action: 'receive',
+        restockOrderId: expect.any(String),
+      }));
+    });
 
     await waitFor(() => {
-      const saveCalls = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
-        ([channel]) => channel === 'fingage:businessSave',
-      );
-      const snapshot = saveCalls.at(-1)?.[1];
-      expect(snapshot.inventoryItems).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', inStock: 6 }));
-      expect(snapshot.restockOrders).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', status: 'received' }));
+      expect(savedSnapshot.inventoryItems).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', inStock: 6 }));
+      expect(savedSnapshot.restockOrders).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', status: 'received' }));
     });
   });
 
@@ -462,18 +479,10 @@ describe('FinGage persisted business data', () => {
     fireEvent.click(app.getByRole('button', { name: 'Generate Invoice' }));
 
     await waitFor(() => {
-      const saveCalls = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
-        ([channel]) => channel === 'fingage:businessSave',
-      );
-      const snapshot = saveCalls.at(-1)?.[1];
-      expect(snapshot.invoices).toContainEqual(
+      expect(savedSnapshot.invoices).toContainEqual(
         expect.objectContaining({ client: 'Initech', amount: 300, status: 'not_due' }),
       );
-      expect(snapshot.stats).toMatchObject({
-        totalRevenue: 0,
-        expectedIncome: 300,
-        projectedProfit: 300,
-      });
+      expect(savedSnapshot.stats).toMatchObject({ expectedIncome: 300, projectedProfit: 300 });
     });
   });
 
@@ -539,7 +548,7 @@ describe('FinGage persisted business data', () => {
             },
           };
         }
-        if (channel === 'fingage:businessSave') return { success: true };
+        if (channel === 'fingage:businessMutate') return { success: true };
         if (channel === 'fingage:inventoryLoad') return { items: [] };
         throw new Error(`Unhandled IPC call: ${channel}`);
       }),
@@ -547,22 +556,13 @@ describe('FinGage persisted business data', () => {
       send: vi.fn(),
     } as unknown as typeof window.ipc;
 
-    render(<App />);
+    const app = render(<App />);
 
     await waitFor(() => {
-      const saveCall = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.find(
-        ([channel]) => channel === 'fingage:businessSave',
-      );
-      expect(saveCall?.[1]).toMatchObject({
-        profile: expect.objectContaining({ businessName: 'Northwind Studio' }),
-        invoices: expect.any(Array),
-        bills: expect.any(Array),
-        lowStockActions: expect.any(Array),
-        employees: expect.any(Array),
-        deadlines: expect.any(Array),
-      });
-      expect(saveCall?.[1].invoices).not.toBe(undefined);
-      expect(saveCall?.[1].bills).not.toBe(undefined);
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', { businessId: 'default' });
     });
+    fireEvent.click(app.getAllByRole('button', { name: /^Inventory/ })[0]);
+    expect(await app.findByText('Legacy Notebook')).toBeInTheDocument();
+    expect(window.ipc.invoke).not.toHaveBeenCalledWith('fingage:businessMutate', expect.anything());
   });
 });

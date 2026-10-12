@@ -3,7 +3,7 @@ import { serializeFinGageExport } from './fingage-export.js';
 import { ipcSchemas } from './ipc.js';
 import type { IPCChannels } from './ipc.js';
 
-type BusinessSnapshot = Omit<IPCChannels['fingage:businessSave']['req'], 'businessId'>;
+type BusinessSnapshot = NonNullable<IPCChannels['fingage:businessLoad']['res']['snapshot']>;
 
 const snapshot: BusinessSnapshot = {
   profile: {
@@ -50,8 +50,27 @@ const snapshot: BusinessSnapshot = {
 
 describe('FinGage data export', () => {
   it('requires a valid business scope for saved records', () => {
-    expect(ipcSchemas['fingage:businessSave'].req.safeParse({ ...snapshot, businessId: 'default' }).success).toBe(true);
-    expect(ipcSchemas['fingage:businessSave'].req.safeParse({ ...snapshot, businessId: '' }).success).toBe(false);
+    expect(ipcSchemas['fingage:businessLoad'].res.shape.snapshot.safeParse(snapshot).success).toBe(true);
+    expect(ipcSchemas['fingage:businessMutate'].req.safeParse({
+      businessId: '',
+      mutations: [{ entity: 'invoices', action: 'delete', id: 'invoice-1' }],
+    }).success).toBe(false);
+    expect(ipcSchemas['fingage:businessMutate'].req.safeParse({
+      businessId: 'default',
+      mutations: [
+        { entity: 'bills', action: 'create', record: snapshot.bills[0] },
+        { entity: 'bills', action: 'update', record: { ...snapshot.bills[0], status: 'paid' } },
+        { entity: 'bills', action: 'delete', id: 'bill-1' },
+      ],
+    }).success).toBe(true);
+    expect(ipcSchemas['fingage:businessMutate'].req.safeParse({
+      businessId: 'default',
+      mutations: [{ entity: 'bills', action: 'delete', id: '' }],
+    }).success).toBe(false);
+    expect(ipcSchemas['fingage:businessMutate'].req.safeParse({
+      businessId: 'default',
+      mutations: [{ entity: 'profile', action: 'delete', id: 'profile' }],
+    }).success).toBe(false);
   });
 
   it('exports only the requested collection as escaped CSV', () => {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IPCChannels } from '@x/shared/dist/ipc.js';
 
-type BusinessSnapshot = Omit<IPCChannels['fingage:businessSave']['req'], 'businessId'>;
+type BusinessSnapshot = NonNullable<IPCChannels['fingage:businessLoad']['res']['snapshot']>;
 type MovementCommand = IPCChannels['fingage:inventoryMovementCommit']['req'];
 type MovementResult = IPCChannels['fingage:inventoryMovementCommit']['res'];
 
@@ -20,6 +20,16 @@ export function applyFinGageInventoryMovement(
   if (matches.length > 1) throw new Error(`Barcode or SKU "${command.barcode}" matches more than one inventory item.`);
 
   const item = matches[0];
+  const restockOrder = command.restockOrderId
+    ? snapshot.restockOrders?.find((order) => order.id === command.restockOrderId)
+    : undefined;
+  if (command.restockOrderId && (!restockOrder || restockOrder.status !== 'ordered')) {
+    throw new Error('This restock order is no longer available to receive.');
+  }
+  if (restockOrder && (command.action !== 'receive' || restockOrder.sku !== item.sku || restockOrder.quantity !== command.quantity)) {
+    throw new Error('The inventory movement does not match the restock order.');
+  }
+
   const quantityDelta = command.action === 'adjust'
     ? command.quantity
     : command.action === 'receive'
@@ -61,6 +71,12 @@ export function applyFinGageInventoryMovement(
         suggestedReorder: Math.max(item.threshold * 2 - updatedStock, item.threshold),
       }, ...snapshot.lowStockActions];
 
+  const occurredAt = new Date().toISOString();
+  const restockOrders = restockOrder
+    ? snapshot.restockOrders?.map((order) => order.id === restockOrder.id
+      ? { ...order, status: 'received' as const, receivedAt: occurredAt }
+      : order)
+    : snapshot.restockOrders;
   const movement: MovementResult['movement'] = {
     id: randomUUID(),
     itemId: item.id,
@@ -70,7 +86,7 @@ export function applyFinGageInventoryMovement(
     quantityDelta,
     action: command.action,
     reason: command.reason.trim(),
-    occurredAt: new Date().toISOString(),
+    occurredAt,
     ownerId,
     businessId,
     actorUserId: ownerId,
@@ -79,6 +95,7 @@ export function applyFinGageInventoryMovement(
     ...snapshot,
     inventoryItems,
     lowStockActions,
+    restockOrders,
     inventoryMovements: [movement, ...(snapshot.inventoryMovements ?? [])],
     stats: {
       ...snapshot.stats,
@@ -88,8 +105,16 @@ export function applyFinGageInventoryMovement(
     },
   };
 
+  const updatedRestockOrder = restockOrder
+    ? restockOrders?.find((order) => order.id === restockOrder.id)
+    : undefined;
   return {
     snapshot: updatedSnapshot,
-    result: { item: updatedItem, lowStockActions, movement },
+    result: {
+      item: updatedItem,
+      lowStockActions,
+      movement,
+      ...(updatedRestockOrder ? { restockOrder: updatedRestockOrder } : {}),
+    },
   };
 }

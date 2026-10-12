@@ -1,6 +1,6 @@
 import type { IPCChannels } from './ipc.js';
 
-type BusinessSnapshot = Omit<IPCChannels['fingage:businessSave']['req'], 'businessId'>;
+type BusinessSnapshot = NonNullable<IPCChannels['fingage:businessLoad']['res']['snapshot']>;
 type Dataset = IPCChannels['fingage:businessExport']['req']['dataset'];
 type Format = IPCChannels['fingage:businessExport']['req']['format'];
 

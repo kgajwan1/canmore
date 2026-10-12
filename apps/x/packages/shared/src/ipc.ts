@@ -222,6 +222,33 @@ const FinGageBusinessSnapshotSchema = z.object({
   })),
 });
 
+const FinGageProfileMutationSchema = z.discriminatedUnion('action', [
+  z.object({ entity: z.literal('profile'), action: z.literal('create'), record: FinGageBusinessSnapshotSchema.shape.profile.unwrap() }),
+  z.object({ entity: z.literal('profile'), action: z.literal('update'), record: FinGageBusinessSnapshotSchema.shape.profile.unwrap() }),
+]);
+const FinGageStatsMutationSchema = z.discriminatedUnion('action', [
+  z.object({ entity: z.literal('stats'), action: z.literal('create'), record: FinGageBusinessSnapshotSchema.shape.stats }),
+  z.object({ entity: z.literal('stats'), action: z.literal('update'), record: FinGageBusinessSnapshotSchema.shape.stats }),
+]);
+function finGageCollectionMutationSchema<const Entity extends string, RecordSchema extends z.ZodType>(entity: Entity, record: RecordSchema) {
+  return z.discriminatedUnion('action', [
+    z.object({ entity: z.literal(entity), action: z.literal('create'), record }),
+    z.object({ entity: z.literal(entity), action: z.literal('update'), record }),
+    z.object({ entity: z.literal(entity), action: z.literal('delete'), id: z.string().min(1) }),
+  ]);
+}
+const FinGageBusinessMutationSchema = z.union([
+  FinGageProfileMutationSchema,
+  FinGageStatsMutationSchema,
+  finGageCollectionMutationSchema('inventoryItems', FinGageBusinessSnapshotSchema.shape.inventoryItems.element),
+  finGageCollectionMutationSchema('lowStockActions', FinGageBusinessSnapshotSchema.shape.lowStockActions.element),
+  finGageCollectionMutationSchema('restockOrders', FinGageBusinessSnapshotSchema.shape.restockOrders.unwrap().element),
+  finGageCollectionMutationSchema('invoices', FinGageBusinessSnapshotSchema.shape.invoices.element),
+  finGageCollectionMutationSchema('bills', FinGageBusinessSnapshotSchema.shape.bills.element),
+  finGageCollectionMutationSchema('employees', FinGageBusinessSnapshotSchema.shape.employees.element),
+  finGageCollectionMutationSchema('deadlines', FinGageBusinessSnapshotSchema.shape.deadlines.element),
+]);
+
 // Mirrors AgentSlackErrorKind in @x/core/slack/agent-slack-exec. Kept as a
 // standalone enum so the renderer can branch on failure cause without
 // importing core.
@@ -266,8 +293,11 @@ export const ipcSchemas = {
       storage: z.enum(['local', 'postgres']),
     }),
   },
-  'fingage:businessSave': {
-    req: FinGageBusinessSnapshotSchema.extend({ businessId: z.string().min(1) }),
+  'fingage:businessMutate': {
+    req: z.object({
+      businessId: z.string().min(1),
+      mutations: z.array(FinGageBusinessMutationSchema).min(1).max(100),
+    }),
     res: z.object({ success: z.literal(true) }),
   },
   'fingage:businessExport': {
@@ -294,16 +324,10 @@ export const ipcSchemas = {
     res: z.object({ success: z.literal(true) }),
   },
   'fingage:inventoryLoad': {
-    req: z.null(),
+    req: z.object({ businessId: z.string().min(1) }),
     res: z.object({
       items: z.array(FinGageInventoryItemSchema),
     }),
-  },
-  'fingage:inventorySave': {
-    req: z.object({
-      items: z.array(FinGageInventoryItemSchema),
-    }),
-    res: z.object({ success: z.literal(true) }),
   },
   'fingage:inventoryMovementCommit': {
     req: z.object({
@@ -312,6 +336,7 @@ export const ipcSchemas = {
       action: FinGageInventoryMovementActionSchema,
       quantity: z.number().int().refine((quantity) => quantity !== 0),
       reason: z.string().trim().min(1),
+      restockOrderId: z.string().min(1).optional(),
     }).refine(({ action, quantity }) => action === 'adjust' || quantity > 0, {
       message: 'Only adjustments may use a negative quantity.',
       path: ['quantity'],
@@ -320,6 +345,7 @@ export const ipcSchemas = {
       item: FinGageInventoryItemSchema,
       lowStockActions: FinGageBusinessSnapshotSchema.shape.lowStockActions,
       movement: FinGageInventoryMovementSchema,
+      restockOrder: FinGageBusinessSnapshotSchema.shape.restockOrders.unwrap().element.optional(),
     }),
   },
   'app:getVersions': {
