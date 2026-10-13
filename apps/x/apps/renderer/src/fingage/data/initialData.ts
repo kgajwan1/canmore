@@ -216,6 +216,66 @@ export const INITIAL_MOST_USED_ITEMS: InventoryItem[] = [
     unitPrice: 79.99,
     iconType: 'box',
     lastRestocked: 'Jul 28, 2026'
+  },
+  {
+    id: 'inv-item-7',
+    name: 'Ergonomic Mouse',
+    sku: 'IT-MSE-004',
+    barcode: '0007234567896',
+    category: 'IT Equipment',
+    inStock: 2,
+    threshold: 10,
+    unitPrice: 45.00,
+    iconType: 'mouse',
+    lastRestocked: 'Aug 02, 2026'
+  },
+  {
+    id: 'inv-item-8',
+    name: 'Toner Cartridge (Cyan)',
+    sku: 'PRT-TNR-CYN',
+    barcode: '0008234567897',
+    category: 'Office Supplies',
+    inStock: 5,
+    threshold: 15,
+    unitPrice: 68.50,
+    iconType: 'print',
+    lastRestocked: 'Aug 01, 2026'
+  },
+  {
+    id: 'inv-item-9',
+    name: 'Meeting Room Notepads',
+    sku: 'OFF-NTP-A5',
+    barcode: '0009234567898',
+    category: 'Office Supplies',
+    inStock: 12,
+    threshold: 50,
+    unitPrice: 3.20,
+    iconType: 'edit',
+    lastRestocked: 'Aug 03, 2026'
+  },
+  {
+    id: 'inv-item-10',
+    name: 'USB-C Multiport Adapters',
+    sku: 'IT-ADP-HUB',
+    barcode: '0010234567899',
+    category: 'IT Equipment',
+    inStock: 3,
+    threshold: 12,
+    unitPrice: 28.00,
+    iconType: 'monitor',
+    lastRestocked: 'Aug 04, 2026'
+  },
+  {
+    id: 'inv-item-11',
+    name: 'Sanitizing Disinfectant Wipes',
+    sku: 'SAN-WIP-001',
+    barcode: '0011234567800',
+    category: 'Pantry',
+    inStock: 8,
+    threshold: 30,
+    unitPrice: 6.50,
+    iconType: 'box',
+    lastRestocked: 'Aug 06, 2026'
   }
 ];
 

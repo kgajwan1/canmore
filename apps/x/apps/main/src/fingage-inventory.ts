@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { fingageInventory } from '@x/shared';
 import type { IPCChannels } from '@x/shared/dist/ipc.js';
 
 type BusinessSnapshot = NonNullable<IPCChannels['fingage:businessLoad']['res']['snapshot']>;
@@ -46,30 +47,10 @@ export function applyFinGageInventoryMovement(
   const inventoryItems = snapshot.inventoryItems.map((candidate) =>
     candidate.id === item.id ? updatedItem : candidate,
   );
-  const existingAlert = snapshot.lowStockActions.find((alert) => alert.sku === item.sku);
-  const lowStockActions = updatedStock > item.threshold
-    ? snapshot.lowStockActions.filter((alert) => alert.sku !== item.sku)
-    : existingAlert
-      ? snapshot.lowStockActions.map((alert) => alert.sku === item.sku
-        ? {
-          ...alert,
-          inStock: updatedStock,
-          severity: updatedStock === 0 ? 'critical' as const : 'low' as const,
-          suggestedReorder: Math.max(item.threshold * 2 - updatedStock, item.threshold),
-        }
-        : alert)
-      : [{
-        id: `alert-${item.id}`,
-        name: item.name,
-        sku: item.sku,
-        inStock: updatedStock,
-        threshold: item.threshold,
-        severity: updatedStock === 0 ? 'critical' as const : 'low' as const,
-        category: item.category,
-        unitCost: item.unitPrice,
-        supplier: 'Unassigned supplier',
-        suggestedReorder: Math.max(item.threshold * 2 - updatedStock, item.threshold),
-      }, ...snapshot.lowStockActions];
+  const lowStockActions = fingageInventory.reconcileLowStockActions(
+    inventoryItems,
+    snapshot.lowStockActions,
+  );
 
   const occurredAt = new Date().toISOString();
   const restockOrders = restockOrder

@@ -188,6 +188,35 @@ describe('FinGage persisted business data', () => {
     expect(window.ipc.invoke).not.toHaveBeenCalledWith('fingage:businessMutate', expect.anything());
   });
 
+  it('removes stale low-stock alerts for items that are not in the inventory catalog', async () => {
+    savedSnapshot.lowStockActions = [{
+      id: 'orphan-alert',
+      name: 'Removed Product',
+      sku: 'REMOVED-1',
+      inStock: 0,
+      threshold: 5,
+      severity: 'critical',
+      category: 'Office Supplies',
+      unitCost: 8,
+      supplier: 'Acme',
+      suggestedReorder: 10,
+    }];
+    const app = render(<App />);
+
+    await waitFor(() => expect(savedSnapshot.lowStockActions).toEqual([]));
+    const reconciliationCall = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls
+      .find(([channel]) => channel === 'fingage:businessMutate');
+    expect((reconciliationCall?.[1] as { mutations: TestMutation[] }).mutations).toContainEqual({
+      entity: 'lowStockActions',
+      action: 'delete',
+      id: 'orphan-alert',
+    });
+
+    fireEvent.click(app.getAllByRole('button', { name: /^Inventory/ })[0]);
+    expect(app.getByText('No low-stock items need attention. New alerts appear when stock reaches its threshold.'))
+      .toBeInTheDocument();
+  });
+
   it('exports persisted inventory through the typed main-process API', async () => {
     const app = render(<App />);
     await waitFor(() => expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', { businessId: 'default' }));
@@ -442,7 +471,7 @@ describe('FinGage persisted business data', () => {
     fireEvent.change(app.getByLabelText('Unit Cost ($)'), { target: { value: '7.50' } });
     fireEvent.click(app.getByRole('button', { name: 'Catalog SKU' }));
 
-    fireEvent.click(app.getByRole('button', { name: 'Generate Restock PO' }));
+    fireEvent.click(await app.findByRole('button', { name: 'Generate Restock PO' }));
     fireEvent.click(app.getByRole('button', { name: 'Confirm Purchase PO' }));
 
     await waitFor(() => {

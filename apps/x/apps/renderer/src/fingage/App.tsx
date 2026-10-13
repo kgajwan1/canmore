@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { fingageInventory } from '@x/shared';
 import type { IPCChannels } from '@x/shared/dist/ipc.js';
 import { 
   INITIAL_STATS, 
@@ -70,6 +71,27 @@ function snapshotCreateMutations(snapshot: BusinessSnapshot): BusinessMutation[]
   return mutations;
 }
 
+function lowStockReconciliationMutations(
+  existing: LowStockActionItem[],
+  reconciled: LowStockActionItem[],
+): BusinessMutation[] {
+  const existingById = new Map(existing.map((alert) => [alert.id, alert]));
+  const reconciledById = new Map(reconciled.map((alert) => [alert.id, alert]));
+  const mutations: BusinessMutation[] = [];
+
+  for (const alert of existing) {
+    if (!reconciledById.has(alert.id)) mutations.push({ entity: 'lowStockActions', action: 'delete', id: alert.id });
+  }
+  for (const alert of reconciled) {
+    const previous = existingById.get(alert.id);
+    if (!previous) mutations.push({ entity: 'lowStockActions', action: 'create', record: alert });
+    else if (JSON.stringify(previous) !== JSON.stringify(alert)) {
+      mutations.push({ entity: 'lowStockActions', action: 'update', record: alert });
+    }
+  }
+  return mutations;
+}
+
 function createInitialBusinessSnapshot(): BusinessSnapshot {
   return {
     profile: { ...INITIAL_BUSINESS_PROFILE },
@@ -117,13 +139,18 @@ function createEmptyBusinessSnapshot(businessName: string): BusinessSnapshot {
 }
 
 function withOperatingStats(snapshot: BusinessSnapshot): BusinessSnapshot {
+  const lowStockActions = fingageInventory.reconcileLowStockActions(
+    snapshot.inventoryItems,
+    snapshot.lowStockActions,
+  );
   return {
     ...snapshot,
+    lowStockActions,
     stats: deriveOperatingStats(snapshot.stats, {
       bills: snapshot.bills,
       inventoryItems: snapshot.inventoryItems,
       invoices: snapshot.invoices,
-      lowStockActions: snapshot.lowStockActions,
+      lowStockActions,
     }),
   };
 }
@@ -141,16 +168,21 @@ function normalizeBusinessSnapshot(snapshot: Partial<{
   deadlines: TaxDeadline[];
 }> | null | undefined) {
   const safeSnapshot = snapshot ?? {};
+  const inventoryItems = (Array.isArray(safeSnapshot.inventoryItems) ? safeSnapshot.inventoryItems : INITIAL_MOST_USED_ITEMS)
+    .map((item) => ({ ...item, barcode: item.barcode?.trim() || item.sku }));
+  const lowStockActions = fingageInventory.reconcileLowStockActions(
+    inventoryItems,
+    Array.isArray(safeSnapshot.lowStockActions) ? safeSnapshot.lowStockActions : INITIAL_LOW_STOCK_ALERTS,
+  );
 
   return {
     profile: safeSnapshot.profile ?? INITIAL_BUSINESS_PROFILE,
     stats: safeSnapshot.stats ?? INITIAL_STATS,
     invoices: Array.isArray(safeSnapshot.invoices) ? safeSnapshot.invoices : INITIAL_INVOICES,
     bills: Array.isArray(safeSnapshot.bills) ? safeSnapshot.bills : INITIAL_BILLS,
-    inventoryItems: (Array.isArray(safeSnapshot.inventoryItems) ? safeSnapshot.inventoryItems : INITIAL_MOST_USED_ITEMS)
-      .map((item) => ({ ...item, barcode: item.barcode?.trim() || item.sku })),
+    inventoryItems,
     inventoryMovements: Array.isArray(safeSnapshot.inventoryMovements) ? safeSnapshot.inventoryMovements : [],
-    lowStockActions: Array.isArray(safeSnapshot.lowStockActions) ? safeSnapshot.lowStockActions : INITIAL_LOW_STOCK_ALERTS,
+    lowStockActions,
     restockOrders: Array.isArray(safeSnapshot.restockOrders) ? safeSnapshot.restockOrders : [],
     employees: Array.isArray(safeSnapshot.employees) ? safeSnapshot.employees : INITIAL_EMPLOYEES,
     deadlines: Array.isArray(safeSnapshot.deadlines) ? safeSnapshot.deadlines : INITIAL_TAX_DEADLINES,
@@ -235,7 +267,15 @@ export default function App() {
       if (cancelled) return;
       setPersistenceStorage(storage);
       if (snapshot) {
-        applyBusinessSnapshot(snapshot);
+        const normalized = normalizeBusinessSnapshot(snapshot);
+        applyBusinessSnapshot(normalized);
+        const reconciliations = lowStockReconciliationMutations(
+          Array.isArray(snapshot.lowStockActions) ? snapshot.lowStockActions : [],
+          normalized.lowStockActions,
+        );
+        if (reconciliations.length > 0) {
+          await persistBusinessMutations(registry.activeBusinessId, reconciliations);
+        }
       } else {
         let initialSnapshot = createEmptyBusinessSnapshot(
           registry.businesses.find((business) => business.id === registry.activeBusinessId)?.name ?? 'New Business',
@@ -297,7 +337,13 @@ export default function App() {
       setActiveBusinessId(businessId);
       setPersistenceStorage(storage);
       if (snapshot) {
-        applyBusinessSnapshot(snapshot);
+        const normalized = normalizeBusinessSnapshot(snapshot);
+        applyBusinessSnapshot(normalized);
+        const reconciliations = lowStockReconciliationMutations(
+          Array.isArray(snapshot.lowStockActions) ? snapshot.lowStockActions : [],
+          normalized.lowStockActions,
+        );
+        if (reconciliations.length > 0) await persistBusinessMutations(businessId, reconciliations);
       } else {
         let initialSnapshot = createEmptyBusinessSnapshot(business?.name ?? 'New Business');
         if (businessId === 'default') {
@@ -350,33 +396,19 @@ export default function App() {
       ...itemData,
       id: `item-${crypto.randomUUID()}`,
     };
+    const nextItems = [newItem, ...inventoryItems];
+    const nextAlerts = fingageInventory.reconcileLowStockActions(nextItems, lowStockActions);
     const mutations: BusinessMutation[] = [
       { entity: 'inventoryItems', action: 'create', record: newItem },
+      ...lowStockReconciliationMutations(lowStockActions, nextAlerts),
+      statsMutationFor({ inventoryItems: nextItems, lowStockActions: nextAlerts }),
     ];
-    const newAlert: LowStockActionItem | undefined = newItem.inStock <= newItem.threshold
-      ? {
-        id: `alert-${newItem.id}`,
-        name: newItem.name,
-        sku: newItem.sku,
-        inStock: newItem.inStock,
-        threshold: newItem.threshold,
-        severity: newItem.inStock === 0 ? 'critical' : 'low',
-        category: newItem.category,
-        unitCost: newItem.unitPrice,
-        supplier: 'Unassigned supplier',
-        suggestedReorder: Math.max(newItem.threshold * 2 - newItem.inStock, newItem.threshold),
-      }
-      : undefined;
-    const nextItems = [newItem, ...inventoryItems];
-    const nextAlerts = newAlert ? [newAlert, ...lowStockActions] : lowStockActions;
-    if (newAlert) mutations.push({ entity: 'lowStockActions', action: 'create', record: newAlert });
-    mutations.push(statsMutationFor({ inventoryItems: nextItems, lowStockActions: nextAlerts }));
     if (!await persistBusinessMutations(activeBusinessId, mutations)) {
       addToast('error', 'The inventory item could not be saved.');
       return;
     }
     setInventoryItems(nextItems);
-    if (newAlert) setLowStockActions(nextAlerts);
+    setLowStockActions(nextAlerts);
     addToast('success', `Created inventory SKU "${newItem.name}" (#${newItem.sku})`);
   };
 

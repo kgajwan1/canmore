@@ -403,7 +403,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             </div>
           </div>
           <div className="text-4xl font-bold text-rose-600 my-2 flex items-baseline gap-2 tabular-nums">
-            {alerts.length || stats.lowStockAlertsCount}
+            {alerts.length}
             <span className="text-xs font-semibold text-slate-500">items below buffer</span>
           </div>
           <div className="flex items-center gap-2 text-rose-700 text-xs font-bold mt-2">
