@@ -198,6 +198,7 @@ const FinGageBusinessSnapshotSchema = z.object({
     quantity: z.number().int().positive(), unitCost: z.number().nonnegative(),
     shippingMethod: z.enum(['Standard Ground', 'Expedited Freight']), status: z.enum(['ordered', 'received', 'cancelled']),
     orderedAt: z.string().min(1), receivedAt: z.string().min(1).optional(),
+    inventoryItem: FinGageInventoryItemSchema.optional(),
   })).optional(),
   invoices: z.array(z.object({
     id: z.string().min(1), client: z.string().min(1), initial: z.string().min(1), amount: z.number().nonnegative(),

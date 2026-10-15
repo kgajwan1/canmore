@@ -3,6 +3,8 @@ import { Pool, type PoolClient } from 'pg';
 import { ipc } from '@x/shared';
 import type { IPCChannels } from '@x/shared/dist/ipc.js';
 import { applyFinGageInventoryMovement } from './fingage-inventory.js';
+import { createFinGageDatabasePool } from './fingage-database-config.js';
+import { LATEST_FINGAGE_SCHEMA_VERSION } from './fingage-migrations.js';
 
 const DEFAULT_BUSINESS_ID = 'default';
 
@@ -24,176 +26,31 @@ function databaseUrl(): string | undefined {
   return value || undefined;
 }
 
-function requireDatabaseUrl(): string {
-  const value = databaseUrl();
-  if (!value) throw new Error('FINGAGE_DATABASE_URL is not configured.');
-
-  const url = new URL(value);
-  if (!['postgres:', 'postgresql:'].includes(url.protocol)) {
-    throw new Error('FINGAGE_DATABASE_URL must use the PostgreSQL protocol.');
-  }
-
-  return value;
-}
-
 function getPool(): Pool {
   if (pool) return pool;
-
-  pool = new Pool({
-    connectionString: requireDatabaseUrl(),
-    ssl: { rejectUnauthorized: true },
-    application_name: 'fingage-desktop',
-  });
+  pool = createFinGageDatabasePool('fingage-desktop');
   return pool;
 }
 
-async function applyMigrations(): Promise<void> {
-  const client = await getPool().connect();
-  try {
-    await client.query('BEGIN');
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS fingage_schema_migrations (
-        version INTEGER PRIMARY KEY,
-        applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )
-    `);
-
-    const { rowCount: snapshotMigration } = await client.query(
-      'SELECT 1 FROM fingage_schema_migrations WHERE version = $1',
-      [1],
+async function verifyMigrations(): Promise<void> {
+  const { rows } = await getPool().query<{ version: number }>(
+    'SELECT version FROM fingage_schema_migrations ORDER BY version',
+  );
+  const appliedVersions = new Set(rows.map(({ version }) => Number(version)));
+  const missingVersions = Array.from(
+    { length: LATEST_FINGAGE_SCHEMA_VERSION },
+    (_, index) => index + 1,
+  ).filter((version) => !appliedVersions.has(version));
+  if (missingVersions.length > 0) {
+    throw new Error(
+      `FinGage database migrations are missing (${missingVersions.join(', ')}). ` +
+      'Run the deployment migration command before starting the app.',
     );
-    if (snapshotMigration === 0) {
-      await client.query(`
-        CREATE TABLE IF NOT EXISTS fingage_business_snapshots (
-          owner_id TEXT NOT NULL,
-          business_id TEXT NOT NULL,
-          snapshot JSONB NOT NULL,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          PRIMARY KEY (owner_id, business_id)
-        )
-      `);
-      await client.query(
-        'INSERT INTO fingage_schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING',
-        [1],
-      );
-    }
-
-    const { rowCount: movementMigration } = await client.query(
-      'SELECT 1 FROM fingage_schema_migrations WHERE version = $1',
-      [2],
-    );
-    if (movementMigration === 0) {
-      await client.query(`
-        CREATE TABLE IF NOT EXISTS fingage_inventory_movements (
-          owner_id TEXT NOT NULL,
-          business_id TEXT NOT NULL,
-          id TEXT NOT NULL,
-          item_id TEXT NOT NULL,
-          item_name TEXT NOT NULL,
-          sku TEXT NOT NULL,
-          barcode TEXT NOT NULL,
-          quantity_delta INTEGER NOT NULL CHECK (quantity_delta <> 0),
-          action TEXT NOT NULL CHECK (action IN ('receive', 'sell', 'remove', 'adjust', 'transfer')),
-          reason TEXT NOT NULL,
-          occurred_at TIMESTAMPTZ NOT NULL,
-          actor_user_id TEXT NOT NULL,
-          PRIMARY KEY (owner_id, business_id, id)
-        )
-      `);
-      await client.query(`
-        CREATE INDEX IF NOT EXISTS fingage_inventory_movements_history_idx
-        ON fingage_inventory_movements (owner_id, business_id, occurred_at DESC)
-      `);
-      await client.query(
-        'INSERT INTO fingage_schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING',
-        [2],
-      );
-    }
-
-    const { rowCount: businessMigration } = await client.query(
-      'SELECT 1 FROM fingage_schema_migrations WHERE version = $1',
-      [3],
-    );
-    if (businessMigration === 0) {
-      await client.query(`
-        CREATE TABLE IF NOT EXISTS fingage_businesses (
-          owner_id TEXT NOT NULL,
-          business_id TEXT NOT NULL,
-          name TEXT NOT NULL CHECK (length(trim(name)) > 0),
-          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          PRIMARY KEY (owner_id, business_id)
-        )
-      `);
-      await client.query(`
-        INSERT INTO fingage_businesses (owner_id, business_id, name)
-        SELECT owner_id, business_id,
-               COALESCE(NULLIF(snapshot #>> '{profile,businessName}', ''), 'My Business')
-        FROM fingage_business_snapshots
-        ON CONFLICT (owner_id, business_id) DO NOTHING
-      `);
-      await client.query(
-        'INSERT INTO fingage_schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING',
-        [3],
-      );
-    }
-
-    const { rowCount: recordsMigration } = await client.query(
-      'SELECT 1 FROM fingage_schema_migrations WHERE version = $1',
-      [4],
-    );
-    if (recordsMigration === 0) {
-      await client.query(`
-        CREATE TABLE IF NOT EXISTS fingage_business_records (
-          owner_id TEXT NOT NULL,
-          business_id TEXT NOT NULL,
-          entity TEXT NOT NULL,
-          id TEXT NOT NULL,
-          position INTEGER NOT NULL DEFAULT 0,
-          data JSONB NOT NULL,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          PRIMARY KEY (owner_id, business_id, entity, id),
-          FOREIGN KEY (owner_id, business_id)
-            REFERENCES fingage_businesses (owner_id, business_id) ON DELETE CASCADE
-        )
-      `);
-      await client.query(
-        'INSERT INTO fingage_schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING',
-        [4],
-      );
-    }
-
-    const { rowCount: orderingMigration } = await client.query(
-      'SELECT 1 FROM fingage_schema_migrations WHERE version = $1',
-      [5],
-    );
-    if (orderingMigration === 0) {
-      await client.query(`
-        ALTER TABLE fingage_business_records
-        ADD COLUMN IF NOT EXISTS position INTEGER NOT NULL DEFAULT 0
-      `);
-      await client.query(`
-        CREATE INDEX IF NOT EXISTS fingage_business_records_order_idx
-        ON fingage_business_records (owner_id, business_id, entity, position)
-      `);
-      await client.query(
-        'INSERT INTO fingage_schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING',
-        [5],
-      );
-    }
-    await client.query('COMMIT');
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
   }
 }
 
 async function ensureMigrations(): Promise<void> {
-  migrationsApplied ??= applyMigrations();
+  migrationsApplied ??= verifyMigrations();
   try {
     await migrationsApplied;
   } catch (error) {
@@ -574,7 +431,15 @@ export async function commitFinGageInventoryMovement(
          WHERE owner_id = $1 AND business_id = $2 AND entity = 'products' AND id = $3`,
         [ownerId, businessId, mutation.result.item.id, JSON.stringify(mutation.result.item)],
       );
-      if (updatedItemCount === 0) throw new Error('The inventory item no longer exists.');
+      if (updatedItemCount === 0) {
+        await client.query(
+          `INSERT INTO fingage_business_records (owner_id, business_id, entity, id, position, data)
+           VALUES ($1, $2, 'products', $3,
+             (SELECT COALESCE(MAX(position) + 1, 0) FROM fingage_business_records
+              WHERE owner_id = $1 AND business_id = $2 AND entity = 'products'), $4::jsonb)`,
+          [ownerId, businessId, mutation.result.item.id, JSON.stringify(mutation.result.item)],
+        );
+      }
 
       const previousAlerts = new Map(snapshot.lowStockActions.map((alert) => [alert.id, alert]));
       const updatedAlerts = new Map(mutation.result.lowStockActions.map((alert) => [alert.id, alert]));

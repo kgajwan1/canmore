@@ -9,6 +9,8 @@
     "scripts": {
         "start": "env -u ELECTRON_RUN_AS_NODE electron .",
         "build": "rm -rf dist && tsc && node bundle.mjs",
+        "migrate:fingage": "tsc --project tsconfig.json && node dist/migrate-fingage-database.js",
+        "verify:fingage-db": "tsc --project tsconfig.json && node dist/verify-fingage-database.js",
         "package": "electron-forge package",
         "make": "electron-forge make"
     },

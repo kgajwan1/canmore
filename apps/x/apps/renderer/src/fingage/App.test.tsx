@@ -476,7 +476,10 @@ describe('FinGage persisted business data', () => {
 
     await waitFor(() => {
       expect(savedSnapshot.inventoryItems).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', inStock: 1 }));
-      expect(savedSnapshot.restockOrders).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', quantity: 5, status: 'ordered' }));
+      expect(savedSnapshot.restockOrders).toContainEqual(expect.objectContaining({
+        sku: 'RESTOCK-PAPER', quantity: 5, status: 'ordered',
+        inventoryItem: expect.objectContaining({ sku: 'RESTOCK-PAPER', barcode: '000000000003', inStock: 1 }),
+      }));
     });
 
     fireEvent.click(app.getByRole('button', { name: 'Receive into inventory' }));

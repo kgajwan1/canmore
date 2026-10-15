@@ -71,6 +71,7 @@ export interface RestockOrder {
   status: 'ordered' | 'received' | 'cancelled';
   orderedAt: string;
   receivedAt?: string;
+  inventoryItem?: InventoryItem;
 }
 
 export interface InvoiceItem {

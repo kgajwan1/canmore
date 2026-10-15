@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ipc } from '@x/shared';
+import { applyFinGageInventoryMovement } from './fingage-inventory.js';
+
+const item = {
+  id: 'product-1', name: 'Paper', sku: 'PAPER-1', barcode: '12345',
+  category: 'Office Supplies' as const, inStock: 7, threshold: 2, unitPrice: 4,
+  iconType: 'box' as const,
+};
+const order = {
+  id: 'order-1', sku: item.sku, itemName: item.name, supplier: 'Supplier',
+  quantity: 5, unitCost: 4, shippingMethod: 'Standard Ground' as const,
+  status: 'ordered' as const, orderedAt: '2026-10-15T00:00:00.000Z', inventoryItem: item,
+};
+const command = {
+  businessId: 'business-1', barcode: item.sku, action: 'receive' as const,
+  quantity: 5, reason: 'Received order', restockOrderId: order.id,
+};
+function snapshot(includeItem = true) {
+  const stats = Object.fromEntries(Object.keys(
+    ipc.ipcSchemas['fingage:businessLoad'].res.shape.snapshot.unwrap().shape.stats.shape,
+  ).map((key) => [key, 0]));
+  return ipc.ipcSchemas['fingage:businessLoad'].res.shape.snapshot.unwrap().parse({
+    stats, inventoryItems: includeItem ? [item] : [], restockOrders: [order],
+    lowStockActions: [], invoices: [], bills: [], employees: [], deadlines: [],
+  });
+}
+
+test('restock receipt increments the existing SKU without duplicating it', () => {
+  const result = applyFinGageInventoryMovement(snapshot(), command, 'owner-1');
+  assert.equal(result.snapshot.inventoryItems.length, 1);
+  assert.equal(result.result.item.inStock, 12);
+  assert.equal(result.result.restockOrder?.status, 'received');
+});
+
+test('missing SKU is restored from saved order details with only received stock', () => {
+  const result = applyFinGageInventoryMovement(snapshot(false), command, 'owner-1');
+  assert.equal(result.snapshot.inventoryItems.length, 1);
+  assert.equal(result.result.item.id, item.id);
+  assert.equal(result.result.item.inStock, 5);
+  assert.equal(result.snapshot.stats.totalSkus, 1);
+  assert.equal(result.result.movement.quantityDelta, 5);
+  assert.throws(() => applyFinGageInventoryMovement(result.snapshot, command, 'owner-1'), /no longer available/);
+});
+
+test('existing order receipts resolve by saved SKU even if the barcode changed', () => {
+  const current = snapshot();
+  current.inventoryItems[0].barcode = '67890';
+  const result = applyFinGageInventoryMovement(current, { ...command, barcode: '12345' }, 'owner-1');
+  assert.equal(result.result.item.inStock, 12);
+});
+
+test('legacy orders without saved item details do not invent missing products', () => {
+  const current = snapshot(false);
+  delete current.restockOrders![0].inventoryItem;
+  assert.throws(() => applyFinGageInventoryMovement(current, command, 'owner-1'), /no saved inventory details/);
+});
+
+test('missing item restoration rejects conflicting identifiers', () => {
+  const current = snapshot(false);
+  current.inventoryItems.push({ ...item, sku: 'OTHER-SKU' });
+  assert.throws(() => applyFinGageInventoryMovement(current, command, 'owner-1'), /conflicts/);
+});

@@ -424,7 +424,9 @@ export default function App() {
         ...command,
         businessId: activeBusinessId,
       });
-      setInventoryItems((previous) => previous.map((item) => item.id === result.item.id ? result.item : item));
+      setInventoryItems((previous) => previous.some((item) => item.id === result.item.id)
+        ? previous.map((item) => item.id === result.item.id ? result.item : item)
+        : [...previous, result.item]);
       setLowStockActions(result.lowStockActions);
       const updatedRestockOrder = result.restockOrder;
       if (updatedRestockOrder) {
@@ -459,6 +461,7 @@ export default function App() {
       shippingMethod,
       status: 'ordered',
       orderedAt: new Date().toISOString(),
+      inventoryItem: inventoryItems.find((item) => item.sku === actionItem.sku),
     };
     if (!await persistBusinessMutations(activeBusinessId, [{ entity: 'restockOrders', action: 'create', record: order }])) {
       addToast('error', 'The restock order could not be saved.');
@@ -473,13 +476,13 @@ export default function App() {
     if (!order || order.status !== 'ordered') return;
 
     const inventoryItem = inventoryItems.find((item) => item.sku === order.sku);
-    if (!inventoryItem) {
+    if (!inventoryItem && !order.inventoryItem) {
       addToast('error', `Cannot receive ${order.itemName}: its SKU is not in the inventory ledger.`);
       return;
     }
 
     const movementSaved = await handleCommitInventoryMovement({
-      barcode: inventoryItem.barcode || inventoryItem.sku,
+      barcode: order.sku,
       action: 'receive',
       quantity: order.quantity,
       reason: `Received restock order ${order.id}`,
@@ -487,7 +490,7 @@ export default function App() {
     });
     if (!movementSaved) return;
 
-    const updatedStock = inventoryItem.inStock + order.quantity;
+    const updatedStock = (inventoryItem?.inStock ?? 0) + order.quantity;
     addToast('success', `Received ${order.quantity} units of ${order.itemName}. Inventory now shows ${updatedStock} units.`);
   };
 

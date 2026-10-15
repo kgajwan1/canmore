@@ -12,23 +12,43 @@ export function applyFinGageInventoryMovement(
   ownerId: string,
   businessId = 'default',
 ): { snapshot: BusinessSnapshot; result: MovementResult } {
-  const normalizedBarcode = command.barcode.trim().toUpperCase();
-  const matches = snapshot.inventoryItems.filter((item) =>
-    item.barcode?.toUpperCase() === normalizedBarcode || item.sku.toUpperCase() === normalizedBarcode,
-  );
-
-  if (matches.length === 0) throw new Error(`No inventory item matched barcode or SKU "${command.barcode}".`);
-  if (matches.length > 1) throw new Error(`Barcode or SKU "${command.barcode}" matches more than one inventory item.`);
-
-  const item = matches[0];
   const restockOrder = command.restockOrderId
     ? snapshot.restockOrders?.find((order) => order.id === command.restockOrderId)
     : undefined;
   if (command.restockOrderId && (!restockOrder || restockOrder.status !== 'ordered')) {
     throw new Error('This restock order is no longer available to receive.');
   }
-  if (restockOrder && (command.action !== 'receive' || restockOrder.sku !== item.sku || restockOrder.quantity !== command.quantity)) {
+  if (restockOrder && (command.action !== 'receive' || restockOrder.quantity !== command.quantity)) {
     throw new Error('The inventory movement does not match the restock order.');
+  }
+
+  const normalize = (value: string) => value.trim().toUpperCase();
+  const normalizedBarcode = normalize(command.barcode);
+  const matches = snapshot.inventoryItems.filter((item) => restockOrder
+    ? normalize(item.sku) === normalize(restockOrder.sku)
+    : normalize(item.barcode ?? '') === normalizedBarcode || normalize(item.sku) === normalizedBarcode);
+  if (matches.length > 1) throw new Error('The inventory identifier matches more than one inventory item.');
+
+  let item = matches[0];
+  if (!item && restockOrder?.inventoryItem) {
+    if (normalize(restockOrder.inventoryItem.sku) !== normalize(restockOrder.sku)) {
+      throw new Error('The saved inventory details do not match the restock order.');
+    }
+    const savedItem = restockOrder.inventoryItem;
+    if (snapshot.inventoryItems.some((entry) =>
+      entry.id === savedItem.id || (savedItem.barcode && (
+        normalize(entry.barcode ?? '') === normalize(savedItem.barcode) ||
+        normalize(entry.sku) === normalize(savedItem.barcode)
+      )) || normalize(entry.barcode ?? '') === normalize(savedItem.sku),
+    )) {
+      throw new Error('The saved restock item conflicts with an existing inventory identifier.');
+    }
+    item = { ...savedItem, inStock: 0 };
+  }
+  if (!item) {
+    throw new Error(restockOrder
+      ? 'This older restock order has no saved inventory details. Restore its inventory item before receiving it.'
+      : `No inventory item matched barcode or SKU "${command.barcode}".`);
   }
 
   const quantityDelta = command.action === 'adjust'
@@ -44,9 +64,9 @@ export function applyFinGageInventoryMovement(
     inStock: updatedStock,
     ...(command.action === 'receive' ? { lastRestocked: 'Just now' } : {}),
   };
-  const inventoryItems = snapshot.inventoryItems.map((candidate) =>
-    candidate.id === item.id ? updatedItem : candidate,
-  );
+  const inventoryItems = matches.length > 0
+    ? snapshot.inventoryItems.map((candidate) => candidate.id === item.id ? updatedItem : candidate)
+    : [...snapshot.inventoryItems, updatedItem];
   const lowStockActions = fingageInventory.reconcileLowStockActions(
     inventoryItems,
     snapshot.lowStockActions,

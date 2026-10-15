@@ -132,7 +132,7 @@ interface RowboatApi {
 
 **Goal:** Make the business data already shown in FinGage durable and safely scoped. Keep Azure operations and feature-specific data models bounded so this task can unblock the product without absorbing Tasks 5–9.
 
-**Implementation progress:** User/business scoping, business selection, entity-keyed PostgreSQL JSONB persistence, validated per-record create/update/delete mutations, atomic local writes, inventory movement auditing, and CSV exports are implemented. Legacy snapshots migrate on first read while preserving IDs and ordering. Production Azure verification is not complete.
+**Implementation progress:** User/business scoping, business selection, entity-keyed PostgreSQL JSONB persistence, validated per-record create/update/delete mutations, atomic local writes, inventory movement auditing, and CSV exports are implemented. Legacy snapshots migrate on first read while preserving IDs and ordering. Task 4B adds a separate deployment migration runner, TLS verification, scoped relational constraints, a least-privilege database verifier, and recovery procedures.
 
 **Overall status:** In progress (4A complete; 4B pending).
 
@@ -170,7 +170,7 @@ interface RowboatApi {
 - Backup/restore and connection-failure behavior is documented and exercised.
 - Production credentials remain deployment secrets and are never exposed through preload or renderer state.
 
-**Status:** Pending.
+**Status:** In progress. Migrations 1–7 have been applied against the configured isolated Azure test database and TLS was verified. A focused rollback-only check confirmed migration 7 rejects missing, null, and mismatched payload IDs while accepting matching IDs. The full verifier previously stopped at least-privilege checks with the configured login; scoped-read verification under the intended app role remains pending. A least-privilege app login plus backup/restore and connection-failure exercises remain before acceptance.
 
 **Depends on:** Task 2 for 4A; 4A for 4B.
 
@@ -365,10 +365,12 @@ interface RowboatApi {
 - **2026-10-07:** Voice ordering is a non-P0 Task 7 enhancement and must require visible confirmation before creating an external request or browser action.
 - **2026-10-09:** The initial voice inventory assistant answers availability for one configured location, with availability calculated as on-hand quantity minus reserved or committed quantity. Keep location explicit in the contract for later multi-location support; availability lookups are read-only.
 - **2026-10-11:** Split persistence into Task 4A (core current-screen records and CRUD) and Task 4B (Azure production readiness). Connector imports, inventory reservations/locations, procurement records, insight history, and tax-specific records belong to Tasks 5–9 respectively.
+- **2026-10-14:** Run PostgreSQL migrations as a one-shot deployment operation with a migration-only credential; the Electron runtime uses a separate least-privilege role and checks migration versions without DDL privileges.
+- **2026-10-14:** Require verified TLS with trusted Azure root certificates. One-off Cloud Shell access uses a temporary exact-egress-IP firewall rule; do not enable broad access from all Azure services.
 
-## Task 4A PR Roadmap (PRs 1–5 Complete; Task 4A In Progress)
+## Task 4A PR Roadmap (PRs 1–5 Complete; Task 4A Complete)
 
-The five-PR handoff sequence below is complete. Follow-up work delivered multi-business selection and CSV/JSON export affordances. Task 4A remains open for granular CRUD IPC integrated with current record screens; Task 4B owns dedicated core relational schemas and Azure migration/restore verification. Feature-specific imports and schemas are owned by Tasks 5–9.
+The five-PR handoff sequence below is complete. Follow-up work delivered multi-business selection, CSV/JSON export affordances, and granular CRUD IPC integrated with current record screens; Task 4A is complete. Task 4B owns the Azure migration rollout, owner/business relational constraints, least-privilege runtime access, and recovery verification. Feature-specific imports and schemas are owned by Tasks 5–9.
 
 ### PR 1 — Foundation Hardening (Complete)
 
