@@ -187,21 +187,20 @@ interface RowboatApi {
 - MCP servers
 - Other connectors already supported by Rowboat
 
-**Work:**
+**Implementation sequence:**
 
-- Reuse Rowboat connection and permission flows behind FinGage panels.
-- Show connection state and last sync time in FinGage.
-- Define which external data can be imported into business records.
-- Own connector-specific import and review flows; persist approved imports through the Task 4A domain API rather than adding connector fields to the core data schema.
-- Add an Email supplier action that creates an editable Rowboat email draft with the supplier, SKU, item name, requested quantity, and purchase-order context.
-- Keep unsupported providers clearly labeled instead of presenting fake integration controls.
+1. Add an Integrations entry in FinGage and route Connected Accounts and MCP configuration to Rowboat's existing settings and permission flows. Keep OAuth and secrets in Rowboat; expose only providers available in the current runtime.
+2. Show truthful provider connection, authorization, last-sync, and recoverable error states in FinGage. Do not synthesize status for providers that do not report it.
+3. Define connector-specific import and review flows. Label external data with its source and retrieval time; persist only user-approved imports through the Task 4A domain API, without adding connector fields to the core data schema.
+4. Add an Email supplier action that creates an editable Rowboat draft containing supplier, SKU, item name, requested quantity, and purchase-order context. Sending requires explicit user confirmation.
 
 **Acceptance criteria:**
 
-- A user can connect and disconnect supported services from FinGage.
-- OAuth and secrets remain handled by Rowboat's existing secure flows.
-- Supplier emails remain editable and require explicit user send confirmation.
-- Connector failures are visible and recoverable.
+- Users can open integration settings from FinGage and connect or disconnect supported services using Rowboat's existing secure flows.
+- FinGage reports provider status and sync information only when supplied by the connector runtime; failures are visible and recoverable.
+- External data remains supporting context until the user reviews and approves an import, which is persisted through the Task 4A domain API.
+- Supplier email drafts contain the relevant restock context, remain editable, and are never sent without explicit confirmation.
+- Unsupported providers are clearly identified instead of being presented as working controls.
 
 **Depends on:** Tasks 3, 4A, and 7.
 

@@ -13,6 +13,7 @@ import {
   User,
   ShieldCheck,
   ExternalLink,
+  Plug,
   Sparkles
 } from 'lucide-react';
 import { PROFILE_AVATARS } from '../data/initialData';
@@ -21,12 +22,14 @@ interface TopNavBarProps {
   activeTab: TabType;
   onTabChange: (tab: TabType) => void;
   onOpenUpgradeModal: () => void;
+  onOpenIntegrations: () => void;
 }
 
 export const TopNavBar: React.FC<TopNavBarProps> = ({
   activeTab,
   onTabChange,
   onOpenUpgradeModal,
+  onOpenIntegrations,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [showNotifications, setShowNotifications] = useState(false);
@@ -279,6 +282,13 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
                     >
                       <User size={15} />
                       Entity Profile &amp; Settings
+                    </button>
+                    <button
+                      onClick={() => { onOpenIntegrations(); setShowProfileMenu(false); }}
+                      className="w-full text-left px-4 py-2.5 text-xs font-semibold text-slate-700 hover:text-indigo-600 hover:bg-slate-50 flex items-center gap-2.5"
+                    >
+                      <Plug size={15} />
+                      Integrations
                     </button>
                     <button
                       onClick={() => { onOpenUpgradeModal(); setShowProfileMenu(false); }}

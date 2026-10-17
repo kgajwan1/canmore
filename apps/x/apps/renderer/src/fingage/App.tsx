@@ -611,6 +611,7 @@ export default function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         onOpenUpgradeModal={() => setUpgradePlanModalOpen(true)}
+        onOpenIntegrations={() => void window.rowboat.integrations.open()}
       />
 
       <div className="w-full max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 pt-5">

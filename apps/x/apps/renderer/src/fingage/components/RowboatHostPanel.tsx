@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, CircleAlert, CircleHelp, Mail, Plug, X } from 'lucide-react';
+import { CalendarDays, CircleAlert, CircleHelp, Mail, Plug, Server, X } from 'lucide-react';
 import { rowboatHost } from '@x/shared';
+import { SettingsDialog } from '@/components/settings-dialog';
 
 const panelDetails: Record<rowboatHost.RowboatHostAction, { title: string; description: string; icon: typeof CircleHelp }> = {
   'support:open': {
@@ -14,8 +15,8 @@ const panelDetails: Record<rowboatHost.RowboatHostAction, { title: string; descr
     icon: CircleHelp,
   },
   'integrations:open': {
-    title: 'Rowboat Integrations',
-    description: 'Manage the services available to this business.',
+    title: 'FinGage Integrations',
+    description: 'Connect services using Rowboat’s existing secure setup flows.',
     icon: Plug,
   },
   'integrations:openConnections': {
@@ -57,6 +58,18 @@ export function RowboatHostPanel() {
 
   if (!event) return null;
 
+  if (event.action === 'integrations:openConnections' || event.action === 'integrations:openMcp') {
+    return (
+      <SettingsDialog
+        open
+        defaultTab={event.action === 'integrations:openConnections' ? 'connections' : 'mcp'}
+        onOpenChange={(open) => {
+          if (!open) setEvent(null);
+        }}
+      />
+    );
+  }
+
   const details = panelDetails[event.action];
   const Icon = event.error ? CircleAlert : details.icon;
 
@@ -77,6 +90,33 @@ export function RowboatHostPanel() {
             <X size={18} />
           </button>
         </div>
+
+        {event.action === 'integrations:open' && (
+          <div className="mt-8 space-y-3">
+            <button
+              type="button"
+              onClick={() => void window.rowboat.integrations.openConnections()}
+              className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-4 text-left hover:border-indigo-300 hover:bg-indigo-50/50"
+            >
+              <Plug size={18} className="text-indigo-600" />
+              <span>
+                <span className="block text-sm font-semibold text-slate-900">Connected accounts</span>
+                <span className="mt-1 block text-xs text-slate-500">Manage Google, Microsoft, Slack, Fireflies, and other available services.</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void window.rowboat.integrations.openMcp()}
+              className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-4 text-left hover:border-indigo-300 hover:bg-indigo-50/50"
+            >
+              <Server size={18} className="text-indigo-600" />
+              <span>
+                <span className="block text-sm font-semibold text-slate-900">MCP servers</span>
+                <span className="mt-1 block text-xs text-slate-500">Configure Rowboat’s existing MCP server connections.</span>
+              </span>
+            </button>
+          </div>
+        )}
 
         {event.message && (
           <div className="mt-8 border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">

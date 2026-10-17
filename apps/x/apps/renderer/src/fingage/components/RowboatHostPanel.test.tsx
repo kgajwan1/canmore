@@ -1,6 +1,12 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RowboatHostPanel } from './RowboatHostPanel';
+
+vi.mock('@/components/settings-dialog', () => ({
+  SettingsDialog: ({ defaultTab }: { defaultTab: string }) => (
+    <div role="dialog" aria-label={`Settings ${defaultTab}`} />
+  ),
+}));
 
 describe('RowboatHostPanel', () => {
   afterEach(cleanup);
@@ -18,6 +24,37 @@ describe('RowboatHostPanel', () => {
     expect(screen.getByText('inventory')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close Rowboat panel' }));
     expect(screen.queryByRole('region', { name: 'Rowboat Support' })).not.toBeInTheDocument();
+  });
+
+  it('opens Rowboat connection and MCP settings from the integrations hub', () => {
+    const openConnections = vi.fn().mockImplementation(async () => {
+      window.dispatchEvent(new CustomEvent('rowboat:host-action', {
+        detail: { action: 'integrations:openConnections' },
+      }));
+    });
+    const openMcp = vi.fn();
+    Object.defineProperty(window, 'rowboat', {
+      configurable: true,
+      value: { integrations: { openConnections, openMcp } },
+    });
+    render(<RowboatHostPanel />);
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('rowboat:host-action', {
+        detail: { action: 'integrations:open' },
+      }));
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /connected accounts/i }));
+    expect(openConnections).toHaveBeenCalledOnce();
+    expect(screen.getByRole('dialog', { name: 'Settings connections' })).toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('rowboat:host-action', {
+        detail: { action: 'integrations:openMcp' },
+      }));
+    });
+    expect(screen.getByRole('dialog', { name: 'Settings mcp' })).toBeInTheDocument();
   });
 
   it('shows unavailable capability errors instead of silently opening a panel', () => {
