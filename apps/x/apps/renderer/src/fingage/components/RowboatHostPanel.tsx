@@ -1,7 +1,11 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { CalendarDays, CircleAlert, CircleHelp, Mail, Plug, Server, X } from 'lucide-react';
 import { rowboatHost } from '@x/shared';
-import { SettingsDialog } from '@/components/settings-dialog';
+
+const SettingsDialog = lazy(async () => {
+  const module = await import('@/components/settings-dialog');
+  return { default: module.SettingsDialog };
+});
 
 const panelDetails: Record<rowboatHost.RowboatHostAction, { title: string; description: string; icon: typeof CircleHelp }> = {
   'support:open': {
@@ -60,13 +64,15 @@ export function RowboatHostPanel() {
 
   if (event.action === 'integrations:openConnections' || event.action === 'integrations:openMcp') {
     return (
-      <SettingsDialog
-        open
-        defaultTab={event.action === 'integrations:openConnections' ? 'connections' : 'mcp'}
-        onOpenChange={(open) => {
-          if (!open) setEvent(null);
-        }}
-      />
+      <Suspense fallback={<div role="status">Loading Rowboat settings…</div>}>
+        <SettingsDialog
+          open
+          defaultTab={event.action === 'integrations:openConnections' ? 'connections' : 'mcp'}
+          onOpenChange={(open) => {
+            if (!open) setEvent(null);
+          }}
+        />
+      </Suspense>
     );
   }
 

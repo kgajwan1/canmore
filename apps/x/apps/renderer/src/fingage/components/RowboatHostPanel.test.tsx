@@ -26,7 +26,7 @@ describe('RowboatHostPanel', () => {
     expect(screen.queryByRole('region', { name: 'Rowboat Support' })).not.toBeInTheDocument();
   });
 
-  it('opens Rowboat connection and MCP settings from the integrations hub', () => {
+  it('opens Rowboat connection and MCP settings from the integrations hub', async () => {
     const openConnections = vi.fn().mockImplementation(async () => {
       window.dispatchEvent(new CustomEvent('rowboat:host-action', {
         detail: { action: 'integrations:openConnections' },
@@ -47,14 +47,14 @@ describe('RowboatHostPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /connected accounts/i }));
     expect(openConnections).toHaveBeenCalledOnce();
-    expect(screen.getByRole('dialog', { name: 'Settings connections' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Settings connections' })).toBeInTheDocument();
 
     act(() => {
       window.dispatchEvent(new CustomEvent('rowboat:host-action', {
         detail: { action: 'integrations:openMcp' },
       }));
     });
-    expect(screen.getByRole('dialog', { name: 'Settings mcp' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Settings mcp' })).toBeInTheDocument();
   });
 
   it('shows unavailable capability errors instead of silently opening a panel', () => {
