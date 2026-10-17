@@ -181,7 +181,7 @@ describe('FinGage persisted business data', () => {
       expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', { businessId: 'default' });
     });
 
-    expect(app.getByText(/Demo mode: records are saved locally on this device/)).toBeInTheDocument();
+    expect(app.queryByText(/Demo mode: records are saved locally on this device/)).not.toBeInTheDocument();
 
     expect(savedSnapshot.employees).toContainEqual(expect.objectContaining({ id: 'emp-9', name: 'Avery Stone' }));
     expect(savedSnapshot.deadlines).toContainEqual(expect.objectContaining({ id: 'dl-42', title: 'Quarterly State Tax' }));
@@ -404,7 +404,7 @@ describe('FinGage persisted business data', () => {
     expect(await app.findAllByText('Notebook')).not.toHaveLength(0);
     expect(app.getByLabelText('Quantity')).toHaveValue(7);
     fireEvent.change(app.getByLabelText('Reason / reference'), { target: { value: 'Retail sale' } });
-    fireEvent.click(app.getByRole('button', { name: 'Review movement' }));
+    expect(await app.findByText(/Review: sell 7 unit\(s\) of Notebook; on hand will become 3\./)).toBeInTheDocument();
     expect(window.ipc.invoke).not.toHaveBeenCalledWith('fingage:inventoryMovementCommit', expect.anything());
 
     fireEvent.click(app.getByRole('button', { name: 'Confirm sell 7 unit(s)' }));
@@ -450,7 +450,7 @@ describe('FinGage persisted business data', () => {
     expect(quantityInput).toHaveAttribute('max', '10');
     expect(quantityInput).toHaveAttribute('min', '1');
     expect(await app.findByText('This action would reduce stock below zero.')).toBeInTheDocument();
-    expect(app.getByRole('button', { name: 'Review movement' })).toBeDisabled();
+    expect(app.getByRole('button', { name: 'Confirm sell 11 unit(s)' })).toBeDisabled();
     expect(window.ipc.invoke).not.toHaveBeenCalledWith('fingage:inventoryMovementCommit', expect.anything());
   });
 

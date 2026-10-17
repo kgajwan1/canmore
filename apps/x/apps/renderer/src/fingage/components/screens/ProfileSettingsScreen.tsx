@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { 
   Building2, 
-  ShieldCheck, 
   Bell, 
   Sparkles, 
   Check, 
@@ -250,17 +249,6 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
             </button>
           </div>
 
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm">
-            <div className="flex items-center gap-2 mb-2">
-              <ShieldCheck size={18} className="text-emerald-600" />
-              <h4 className="font-bold text-xs text-slate-900">
-                Data Security &amp; Encryption
-              </h4>
-            </div>
-            <p className="text-xs text-slate-500 leading-relaxed font-medium">
-              FinGage uses 256-bit bank-grade encryption for all payroll and accounts data. SOC-2 Type II Certified.
-            </p>
-          </div>
         </div>
       </div>
     </div>

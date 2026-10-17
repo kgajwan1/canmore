@@ -36,7 +36,6 @@ interface InventoryScreenProps {
     quantity: number;
     reason: string;
   }) => Promise<boolean>;
-  persistenceStorage: 'local' | 'postgres';
 }
 
 export const InventoryScreen: React.FC<InventoryScreenProps> = ({
@@ -51,7 +50,6 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   onExportInventory,
   onViewAllAlerts,
   onCommitInventoryMovement,
-  persistenceStorage,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [tableSearch] = useState<string>('');
@@ -106,7 +104,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       : null;
 
   const commitMovement = async () => {
-    if (!resolvedItem || !reviewingMovement || quantityError) return;
+    if (!resolvedItem || (selectedAction !== 'sell' && !reviewingMovement) || quantityError) return;
     const saved = await onCommitInventoryMovement({
       barcode: scanValue.trim(),
       action: selectedAction,
@@ -289,7 +287,16 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   className="w-full p-2.5 border border-slate-200 rounded-xl text-xs focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
                 />
               </div>
-              {!reviewingMovement ? (
+              {selectedAction === 'sell' ? (
+                <button
+                  type="button"
+                  disabled={Boolean(quantityError)}
+                  onClick={() => void commitMovement()}
+                  className="px-4 py-2.5 bg-emerald-700 text-white rounded-xl text-xs font-bold hover:bg-emerald-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  Confirm sell {Math.abs(quantity)} unit(s)
+                </button>
+              ) : !reviewingMovement ? (
                 <button
                   type="button"
                   disabled={Boolean(quantityError)}
@@ -310,7 +317,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               )}
             </div>
             {quantityError && <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">{quantityError}</p>}
-            {reviewingMovement && !quantityError && (
+            {(selectedAction === 'sell' || reviewingMovement) && !quantityError && (
               <p className="mt-2 text-xs text-slate-600">
                 Review: {selectedAction} {Math.abs(quantity)} unit(s) of {resolvedItem.name}; on hand will become {(resolvedItem.inStock + movementDelta).toLocaleString()}.
                 {movementReason.trim() ? ` Reason: ${movementReason.trim()}.` : ''}
@@ -528,7 +535,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
               <span className="font-medium">Showing {filteredItems.length} warehouse items</span>
               <span className="flex items-center gap-1.5 text-emerald-700 font-bold">
-                <CheckCircle size={14} /> {persistenceStorage === 'postgres' ? 'Saved to PostgreSQL' : 'Saved locally'}
+                <CheckCircle size={14} /> Saved to database
               </span>
             </div>
           </div>

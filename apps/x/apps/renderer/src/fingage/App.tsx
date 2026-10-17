@@ -475,12 +475,6 @@ export default function App() {
     const order = restockOrders.find((candidate) => candidate.id === orderId);
     if (!order || order.status !== 'ordered') return;
 
-    const inventoryItem = inventoryItems.find((item) => item.sku === order.sku);
-    if (!inventoryItem && !order.inventoryItem) {
-      addToast('error', `Cannot receive ${order.itemName}: its SKU is not in the inventory ledger.`);
-      return;
-    }
-
     const movementSaved = await handleCommitInventoryMovement({
       barcode: order.sku,
       action: 'receive',
@@ -489,9 +483,6 @@ export default function App() {
       restockOrderId: order.id,
     });
     if (!movementSaved) return;
-
-    const updatedStock = (inventoryItem?.inStock ?? 0) + order.quantity;
-    addToast('success', `Received ${order.quantity} units of ${order.itemName}. Inventory now shows ${updatedStock} units.`);
   };
 
   // Invoices & Reminders Handlers
@@ -627,17 +618,11 @@ export default function App() {
           <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
             {persistenceIssue}
           </p>
-        ) : businessLoaded ? (
-          <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
-            {persistenceStorage === 'postgres'
-              ? 'Records are saved in the configured PostgreSQL database. Exports, bank transfers, direct deposits, and tax filings are not available.'
-              : 'Demo mode: records are saved locally on this device. Exports, bank transfers, direct deposits, and tax filings are not available.'}
-          </p>
-        ) : (
+        ) : !businessLoaded ? (
           <p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-medium text-slate-600">
             Loading saved FinGage records…
           </p>
-        )}
+        ) : null}
       </div>
 
       {/* Main Container Layout */}
@@ -682,7 +667,6 @@ export default function App() {
               onExportInventory={() => void handleExportData('inventory')}
               onViewAllAlerts={() => addToast('info', `Displaying all ${lowStockActions.length} buffer alerts.`)}
               onCommitInventoryMovement={handleCommitInventoryMovement}
-              persistenceStorage={persistenceStorage}
             />
           )}
 

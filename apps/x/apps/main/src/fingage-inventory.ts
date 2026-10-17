@@ -45,10 +45,30 @@ export function applyFinGageInventoryMovement(
     }
     item = { ...savedItem, inStock: 0 };
   }
+  if (!item && restockOrder) {
+    if (snapshot.inventoryItems.some((entry) =>
+      normalize(entry.barcode ?? '') === normalize(restockOrder.sku),
+    )) {
+      throw new Error('The restock SKU conflicts with an existing inventory identifier.');
+    }
+    const lowStockAction = snapshot.lowStockActions.find((alert) =>
+      normalize(alert.sku) === normalize(restockOrder.sku),
+    );
+    const categories = ['Office Supplies', 'Pantry', 'Packaging', 'IT Equipment', 'Hardware'] as const;
+    const category = categories.find((candidate) => candidate === lowStockAction?.category) ?? 'Office Supplies';
+    item = {
+      id: `item-${randomUUID()}`,
+      name: restockOrder.itemName,
+      sku: restockOrder.sku,
+      category,
+      inStock: 0,
+      threshold: lowStockAction?.threshold ?? 0,
+      unitPrice: 0,
+      iconType: 'box',
+    };
+  }
   if (!item) {
-    throw new Error(restockOrder
-      ? 'This older restock order has no saved inventory details. Restore its inventory item before receiving it.'
-      : `No inventory item matched barcode or SKU "${command.barcode}".`);
+    throw new Error(`No inventory item matched barcode or SKU "${command.barcode}".`);
   }
 
   const quantityDelta = command.action === 'adjust'

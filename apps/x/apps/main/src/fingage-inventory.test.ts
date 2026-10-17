@@ -51,10 +51,31 @@ test('existing order receipts resolve by saved SKU even if the barcode changed',
   assert.equal(result.result.item.inStock, 12);
 });
 
-test('legacy orders without saved item details do not invent missing products', () => {
+test('legacy orders without saved item details create a ledger item from the purchase order', () => {
   const current = snapshot(false);
   delete current.restockOrders![0].inventoryItem;
-  assert.throws(() => applyFinGageInventoryMovement(current, command, 'owner-1'), /no saved inventory details/);
+  current.lowStockActions.push({
+    id: 'alert-1', name: 'Paper', sku: item.sku, inStock: 0, threshold: 2,
+    severity: 'low', category: item.category, unitCost: 4, supplier: 'Supplier', suggestedReorder: 5,
+  });
+  const result = applyFinGageInventoryMovement(current, command, 'owner-1');
+  assert.equal(result.snapshot.inventoryItems.length, 1);
+  assert.equal(result.result.item.name, order.itemName);
+  assert.equal(result.result.item.sku, order.sku);
+  assert.equal(result.result.item.category, item.category);
+  assert.equal(result.result.item.inStock, order.quantity);
+  assert.equal(result.result.item.threshold, 2);
+  assert.equal(result.result.item.unitPrice, 0);
+});
+
+test('legacy order does not create an SKU that conflicts with an existing barcode', () => {
+  const current = snapshot(false);
+  delete current.restockOrders![0].inventoryItem;
+  current.inventoryItems.push({ ...item, id: 'other-item', sku: 'OTHER-SKU', barcode: order.sku });
+  assert.throws(
+    () => applyFinGageInventoryMovement(current, command, 'owner-1'),
+    /conflicts with an existing inventory identifier/,
+  );
 });
 
 test('missing item restoration rejects conflicting identifiers', () => {
