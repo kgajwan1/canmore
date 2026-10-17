@@ -8,6 +8,12 @@ vi.mock('@/components/settings-dialog', () => ({
   ),
 }));
 
+vi.mock('@/components/settings/connected-accounts-settings', () => ({
+  ConnectedAccountsSettings: ({ dialogOpen }: { dialogOpen: boolean }) => (
+    <div>{dialogOpen ? 'Provider status panel loaded' : 'Provider status panel inactive'}</div>
+  ),
+}));
+
 describe('RowboatHostPanel', () => {
   afterEach(cleanup);
 
@@ -47,7 +53,8 @@ describe('RowboatHostPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /connected accounts/i }));
     expect(openConnections).toHaveBeenCalledOnce();
-    expect(await screen.findByRole('dialog', { name: 'Settings connections' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Connected account status and controls' })).toBeInTheDocument();
+    expect(screen.getByText('Provider status panel loaded')).toBeInTheDocument();
 
     act(() => {
       window.dispatchEvent(new CustomEvent('rowboat:host-action', {

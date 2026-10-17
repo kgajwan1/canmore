@@ -2,6 +2,11 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { CalendarDays, CircleAlert, CircleHelp, Mail, Plug, Server, X } from 'lucide-react';
 import { rowboatHost } from '@x/shared';
 
+const ConnectedAccountsSettings = lazy(async () => {
+  const module = await import('@/components/settings/connected-accounts-settings');
+  return { default: module.ConnectedAccountsSettings };
+});
+
 const SettingsDialog = lazy(async () => {
   const module = await import('@/components/settings-dialog');
   return { default: module.SettingsDialog };
@@ -62,12 +67,12 @@ export function RowboatHostPanel() {
 
   if (!event) return null;
 
-  if (event.action === 'integrations:openConnections' || event.action === 'integrations:openMcp') {
+  if (event.action === 'integrations:openMcp') {
     return (
       <Suspense fallback={<div role="status">Loading Rowboat settings…</div>}>
         <SettingsDialog
           open
-          defaultTab={event.action === 'integrations:openConnections' ? 'connections' : 'mcp'}
+          defaultTab="mcp"
           onOpenChange={(open) => {
             if (!open) setEvent(null);
           }}
@@ -96,6 +101,18 @@ export function RowboatHostPanel() {
             <X size={18} />
           </button>
         </div>
+
+        {event.action === 'integrations:openConnections' && (
+          <Suspense fallback={<div className="mt-8 text-sm text-slate-500" role="status">Loading connected services…</div>}>
+            <div
+              role="region"
+              aria-label="Connected account status and controls"
+              className="mt-5 max-h-[calc(100vh-8rem)] overflow-y-auto pr-1"
+            >
+              <ConnectedAccountsSettings dialogOpen />
+            </div>
+          </Suspense>
+        )}
 
         {event.action === 'integrations:open' && (
           <div className="mt-8 space-y-3">
