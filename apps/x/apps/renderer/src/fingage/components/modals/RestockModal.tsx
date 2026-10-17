@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import type { LowStockActionItem } from '../../types';
 import { X, ShoppingCart, Truck } from 'lucide-react';
 
@@ -21,10 +21,6 @@ export const RestockModal: React.FC<RestockModalProps> = ({
 }) => {
   const [quantity, setQuantity] = useState<number>(item?.suggestedReorder || 25);
   const [shippingMethod, setShippingMethod] = useState<'Standard Ground' | 'Expedited Freight'>('Standard Ground');
-
-  useEffect(() => {
-    if (isOpen && item) setQuantity(item.suggestedReorder);
-  }, [isOpen, item]);
 
   if (!isOpen || !item) return null;
 
@@ -51,8 +47,8 @@ export const RestockModal: React.FC<RestockModalProps> = ({
             <ShoppingCart size={18} />
           </div>
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-indigo-600 block">Purchase Order Dispatch</span>
-            <h3 className="text-xl font-bold text-slate-900">Restock Buffer PO</h3>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-indigo-600 block">Reorder Review</span>
+            <h3 className="text-xl font-bold text-slate-900">Review Restock Request</h3>
           </div>
         </div>
 
@@ -75,6 +71,10 @@ export const RestockModal: React.FC<RestockModalProps> = ({
             <span>Unit Cost: <strong>${item.unitCost.toFixed(2)}</strong></span>
           </div>
         </div>
+
+        <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Saving records an internal request only. Place the order with the supplier separately; inventory changes when you record delivery.
+        </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -137,7 +137,7 @@ export const RestockModal: React.FC<RestockModalProps> = ({
               className="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl font-bold text-xs hover:bg-indigo-700 flex items-center justify-center gap-2 shadow-md shadow-indigo-100 cursor-pointer"
             >
               <Truck size={15} />
-              <span>Confirm Purchase PO</span>
+              <span>Save restock request</span>
             </button>
           </div>
         </form>

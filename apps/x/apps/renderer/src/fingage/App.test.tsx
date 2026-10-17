@@ -471,8 +471,9 @@ describe('FinGage persisted business data', () => {
     fireEvent.change(app.getByLabelText('Unit Cost ($)'), { target: { value: '7.50' } });
     fireEvent.click(app.getByRole('button', { name: 'Catalog SKU' }));
 
-    fireEvent.click(await app.findByRole('button', { name: 'Generate Restock PO' }));
-    fireEvent.click(app.getByRole('button', { name: 'Confirm Purchase PO' }));
+    fireEvent.click(await app.findByRole('button', { name: 'Review reorder request' }));
+    expect(app.getByRole('note')).toHaveTextContent('Place the order with the supplier separately');
+    fireEvent.click(app.getByRole('button', { name: 'Save restock request' }));
 
     await waitFor(() => {
       expect(savedSnapshot.inventoryItems).toContainEqual(expect.objectContaining({ sku: 'RESTOCK-PAPER', inStock: 1 }));
@@ -482,7 +483,7 @@ describe('FinGage persisted business data', () => {
       }));
     });
 
-    fireEvent.click(app.getByRole('button', { name: 'Receive into inventory' }));
+    fireEvent.click(app.getByRole('button', { name: 'Record supplier delivery' }));
     await waitFor(() => {
       expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:inventoryMovementCommit', expect.objectContaining({
         action: 'receive',

@@ -152,7 +152,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             Inventory &amp; Warehousing
           </h1>
           <p className="text-sm md:text-base text-slate-500 mt-1">
-            Monitor stock thresholds, batch reorders, and commercial SKU balances.
+            Monitor stock thresholds, review reorder requests, and record supplier deliveries.
           </p>
         </div>
 
@@ -553,8 +553,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           {openRestockOrders.length > 0 && (
             <section className="bg-white rounded-3xl border border-indigo-200 p-5 space-y-3 shadow-sm" aria-label="Open restock orders">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-indigo-600">Open purchase orders</span>
-                <p className="mt-1 text-xs text-slate-500">Receive an order to add its units to the inventory ledger.</p>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-indigo-600">Open restock requests</span>
+                <p className="mt-1 text-xs text-slate-500">Place requests with suppliers separately. Record delivery here to update inventory.</p>
               </div>
               {openRestockOrders.map((order) => (
                 <div key={order.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
@@ -570,7 +570,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     onClick={() => onReceiveRestockOrder(order.id)}
                     className="mt-3 w-full rounded-xl bg-indigo-600 py-2 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer"
                   >
-                    Receive into inventory
+                    Record supplier delivery
                   </button>
                 </div>
               ))}
@@ -620,7 +620,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     }`}
                   >
                     <ShoppingCart size={13} />
-                    <span>Generate Restock PO</span>
+                    <span>Review reorder request</span>
                   </button>
                 </div>
               );

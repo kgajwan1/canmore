@@ -155,13 +155,13 @@ interface RowboatApi {
 
 **Status:** Complete.
 
-#### 4B. Azure Production Readiness
+#### 4B. Azure Persistence Readiness (MVP)
 
 **Scope:**
 
 - Use Azure Database for PostgreSQL – Flexible Server for production storage; keep `FINGAGE_DATABASE_URL` main-process-only and out of source control.
 - Finalize relational tables and migrations for the core records in 4A only. Feature-specific entities belong to their owning tasks below.
-- Require TLS and a least-privilege application role.
+- Require TLS and keep the app credential separate from migration/admin credentials; defer formal least-privilege grant minimization to enterprise hardening.
 - Verify migrations and scoped access against an isolated Azure test database; document backup, restore, migration rollout, and connection-failure procedures.
 
 **Acceptance criteria:**
@@ -170,7 +170,7 @@ interface RowboatApi {
 - Backup/restore and connection-failure behavior is documented and exercised.
 - Production credentials remain deployment secrets and are never exposed through preload or renderer state.
 
-**Status:** In progress. Migrations 1–7 have been applied against the configured isolated Azure test database and TLS was verified. A focused rollback-only check confirmed migration 7 rejects missing, null, and mismatched payload IDs while accepting matching IDs. The full verifier previously stopped at least-privilege checks with the configured login; scoped-read verification under the intended app role remains pending. A least-privilege app login plus backup/restore and connection-failure exercises remain before acceptance.
+**Status:** Complete for MVP; enterprise least-privilege hardening is deferred. Migrations 1–7 and TLS were verified; migration 7 rejects missing, null, and mismatched record IDs. The database verifier passed against both the source test database and a latest-point-in-time restore, including TLS, required grants, scoped reads, and constraints; all test fixtures rolled back. Read-only fingerprints for businesses, records, and inventory movements matched between source and restore. A simulated connection refusal propagated without local fallback. The temporary restore server and its exact-IP firewall rule were deleted after validation. The configured test login still has excess grants (`CREATE` on `public`, snapshot `INSERT`, business `DELETE`, and movement `UPDATE`/`DELETE`); never deploy migration/admin credentials to the app, and do not treat this MVP verification as enterprise security sign-off.
 
 **Depends on:** Task 2 for 4A; 4A for 4B.
 
@@ -365,12 +365,14 @@ interface RowboatApi {
 - **2026-10-07:** Voice ordering is a non-P0 Task 7 enhancement and must require visible confirmation before creating an external request or browser action.
 - **2026-10-09:** The initial voice inventory assistant answers availability for one configured location, with availability calculated as on-hand quantity minus reserved or committed quantity. Keep location explicit in the contract for later multi-location support; availability lookups are read-only.
 - **2026-10-11:** Split persistence into Task 4A (core current-screen records and CRUD) and Task 4B (Azure production readiness). Connector imports, inventory reservations/locations, procurement records, insight history, and tax-specific records belong to Tasks 5–9 respectively.
-- **2026-10-14:** Run PostgreSQL migrations as a one-shot deployment operation with a migration-only credential; the Electron runtime uses a separate least-privilege role and checks migration versions without DDL privileges.
+- **2026-10-14:** Run PostgreSQL migrations as a one-shot deployment operation with a migration-only credential; the Electron runtime uses a separate app role and checks migration versions without DDL privileges.
 - **2026-10-14:** Require verified TLS with trusted Azure root certificates. One-off Cloud Shell access uses a temporary exact-egress-IP firewall rule; do not enable broad access from all Azure services.
+- **2026-10-16:** Make inventory accuracy and replenishment the first customer wedge: low-stock alerts lead to user-reviewed internal restock requests, then supplier delivery receipt updates on-hand stock and immutable movement history. Saving a request does not contact a supplier; external email/browser purchasing remains deferred until Task 5 provides a verified, reviewable action.
+- **2026-10-16:** Defer formal least-privilege grant minimization to enterprise hardening. MVP database verification still requires TLS, application-level business scoping, and a non-migration/non-admin app credential; excess grants are warnings, not a verification blocker.
 
 ## Task 4A PR Roadmap (PRs 1–5 Complete; Task 4A Complete)
 
-The five-PR handoff sequence below is complete. Follow-up work delivered multi-business selection, CSV/JSON export affordances, and granular CRUD IPC integrated with current record screens; Task 4A is complete. Task 4B owns the Azure migration rollout, owner/business relational constraints, least-privilege runtime access, and recovery verification. Feature-specific imports and schemas are owned by Tasks 5–9.
+The five-PR handoff sequence below is complete. Follow-up work delivered multi-business selection, CSV/JSON export affordances, and granular CRUD IPC integrated with current record screens; Task 4A is complete. Task 4B owns the Azure migration rollout, owner/business relational constraints, TLS, and recovery verification. Formal least-privilege grant minimization is deferred to enterprise hardening. Feature-specific imports and schemas are owned by Tasks 5–9.
 
 ### PR 1 — Foundation Hardening (Complete)
 

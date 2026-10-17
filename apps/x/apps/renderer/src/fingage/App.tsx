@@ -468,7 +468,7 @@ export default function App() {
       return;
     }
     setRestockOrders((prev) => [order, ...prev]);
-    addToast('success', `Restock PO created for ${quantity} units of ${actionItem.name}. Receive it to update inventory.`);
+    addToast('success', `Restock request saved for ${quantity} units of ${actionItem.name}. Place the order with the supplier separately.`);
   };
 
   const handleReceiveRestockOrder = async (orderId: string) => {
@@ -729,6 +729,7 @@ export default function App() {
       />
 
       <RestockModal
+        key={restockModalItem?.id ?? 'closed'}
         item={restockModalItem}
         isOpen={!!restockModalItem}
         onClose={() => setRestockModalItem(null)}
