@@ -202,7 +202,7 @@ interface RowboatApi {
 - Supplier email drafts contain the relevant restock context, remain editable, and are never sent without explicit confirmation.
 - Unsupported providers are clearly identified instead of being presented as working controls.
 
-**Depends on:** Tasks 3, 4A, and 7.
+**Depends on:** Tasks 3 and 4A.
 
 ### 6. Add the Contextual Support Assistant
 
