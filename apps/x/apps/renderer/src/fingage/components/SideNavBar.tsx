@@ -156,7 +156,7 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
                     key={item.id}
                     id={`side-nav-${item.id}`}
                     onClick={() => onTabChange(item.id)}
-                    className="w-full text-left bg-indigo-600 text-white rounded-2xl flex items-center justify-between p-3 shadow-md shadow-indigo-100 transition-all cursor-pointer group"
+                    className="w-full text-left bg-indigo-600 text-white rounded-2xl flex items-center justify-between p-3 transition-all cursor-pointer group"
                   >
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center text-white">

@@ -2,10 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { 
   Building2, 
   Bell, 
+  Moon,
   Sparkles, 
   Check, 
   Save
 } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import { useTheme } from '@/contexts/theme-context';
 import { PROFILE_AVATARS } from '../../data/initialData';
 import type { BusinessProfile } from '../../types';
 
@@ -20,6 +23,7 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
   onOpenUpgradeModal,
   onSaveProfile,
 }) => {
+  const { resolvedTheme, setTheme } = useTheme();
   const [businessName, setBusinessName] = useState(profile.businessName);
   const [taxId, setTaxId] = useState(profile.taxId);
   const [email, setEmail] = useState(profile.billingEmail);
@@ -166,6 +170,31 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
                 </div>
               </div>
             </div>
+          </div>
+
+          <div className="bg-white rounded-3xl p-7 border border-slate-200 shadow-sm">
+            <div className="flex items-center gap-2 mb-5">
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center">
+                <Moon size={16} />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Appearance</h2>
+                <p className="text-xs text-slate-500 mt-0.5">Customize how the app looks.</p>
+              </div>
+            </div>
+
+            <label htmlFor="dark-mode-switch" className="flex items-center justify-between gap-4 p-4 rounded-2xl border border-slate-200/80 bg-slate-50/60">
+              <div>
+                <span className="font-bold text-slate-900 block text-xs">Dark mode</span>
+                <span className="text-[11px] text-slate-500 mt-0.5 block">Use a darker color scheme across the app.</span>
+              </div>
+              <Switch
+                id="dark-mode-switch"
+                aria-label="Dark mode"
+                checked={resolvedTheme === 'dark'}
+                onCheckedChange={(enabled) => setTheme(enabled ? 'dark' : 'light')}
+              />
+            </label>
           </div>
 
           <div className="bg-white rounded-3xl p-7 border border-slate-200 shadow-sm">

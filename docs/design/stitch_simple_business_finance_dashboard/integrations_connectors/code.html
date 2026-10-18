@@ -1,0 +1,692 @@
+<!DOCTYPE html><html class="light" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Canmore - Integrations</title>
+<!-- Material Symbols -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<!-- Google Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Config injected from design system -->
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "inverse-on-surface": "#eaf1ff",
+                        "error-container": "#ffdad6",
+                        "outline": "#737686",
+                        "primary-container": "#1a56db",
+                        "secondary-fixed-dim": "#68dba9",
+                        "tertiary": "#842c00",
+                        "secondary": "#006c4a",
+                        "secondary-fixed": "#85f8c4",
+                        "on-tertiary": "#ffffff",
+                        "inverse-surface": "#27313e",
+                        "on-secondary-fixed-variant": "#005137",
+                        "surface-bright": "#f8f9ff",
+                        "on-primary-container": "#d4dcff",
+                        "surface-container": "#e5eeff",
+                        "on-primary-fixed": "#00174d",
+                        "secondary-container": "#82f5c1",
+                        "surface-dim": "#d1dbec",
+                        "on-surface-variant": "#434654",
+                        "outline-variant": "#c3c5d7",
+                        "on-tertiary-fixed-variant": "#7f2b00",
+                        "on-secondary-fixed": "#002114",
+                        "on-tertiary-fixed": "#370e00",
+                        "primary-fixed": "#dbe1ff",
+                        "tertiary-container": "#ac3c00",
+                        "primary-fixed-dim": "#b5c4ff",
+                        "surface-container-highest": "#d9e3f4",
+                        "on-surface": "#121c28",
+                        "surface-variant": "#d9e3f4",
+                        "on-primary": "#ffffff",
+                        "surface-container-low": "#eef4ff",
+                        "surface-tint": "#1353d8",
+                        "on-tertiary-container": "#ffd4c5",
+                        "tertiary-fixed-dim": "#ffb599",
+                        "on-secondary": "#ffffff",
+                        "primary": "#003fb1",
+                        "surface": "#f8f9ff",
+                        "on-error": "#ffffff",
+                        "surface-container-high": "#dfe9fa",
+                        "on-primary-fixed-variant": "#003dab",
+                        "on-error-container": "#93000a",
+                        "background": "#f8f9ff",
+                        "on-background": "#121c28",
+                        "tertiary-fixed": "#ffdbce",
+                        "on-secondary-container": "#00714e",
+                        "surface-container-lowest": "#ffffff",
+                        "inverse-primary": "#b5c4ff",
+                        "error": "#ba1a1a"
+                    },
+                    borderRadius: {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    spacing: {
+                        "xs": "4px",
+                        "gutter": "24px",
+                        "container-max": "1280px",
+                        "base": "8px",
+                        "md": "24px",
+                        "sm": "12px",
+                        "lg": "40px",
+                        "xl": "64px"
+                    },
+                    fontFamily: {
+                        "headline-lg": ["Work Sans"],
+                        "label-md": ["Work Sans"],
+                        "display-lg": ["Work Sans"],
+                        "headline-lg-mobile": ["Work Sans"],
+                        "headline-md": ["Work Sans"],
+                        "body-md": ["Work Sans"],
+                        "numeric-data": ["Work Sans"],
+                        "body-lg": ["Work Sans"]
+                    },
+                    fontSize: {
+                        "headline-lg": ["32px", { lineHeight: "40px", letterSpacing: "-0.01em", fontWeight: "600" }],
+                        "label-md": ["14px", { lineHeight: "20px", letterSpacing: "0.05em", fontWeight: "500" }],
+                        "display-lg": ["48px", { lineHeight: "56px", letterSpacing: "-0.02em", fontWeight: "700" }],
+                        "headline-lg-mobile": ["24px", { lineHeight: "32px", fontWeight: "600" }],
+                        "headline-md": ["24px", { lineHeight: "32px", fontWeight: "600" }],
+                        "body-md": ["16px", { lineHeight: "24px", fontWeight: "400" }],
+                        "numeric-data": ["20px", { lineHeight: "24px", fontWeight: "600" }],
+                        "body-lg": ["18px", { lineHeight: "28px", fontWeight: "400" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { font-family: 'Work Sans', sans-serif; background-color: #f8f9ff; color: #121c28; }
+        .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+    </style>
+<meta content="web_dashboard" name="shell-type"></head>
+<body class="bg-surface text-on-surface antialiased">
+<!-- TopNavBar -->
+<header class="fixed top-0 left-0 w-full z-50 bg-surface-container-lowest shadow-sm">
+<div class="flex justify-between items-center px-gutter h-16 max-w-container-max mx-auto">
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-2"><img src="https://lh3.googleusercontent.com/aida-public/AB6AXuC2ck71tSWy5fkgEmGFH9gJT_-_7AnXcVjgqrhGbMQSNtuJz2ocjJRYcqn1nO8Ss4LXHy4zjxncNLW7YAkoj3Z_i6ufiyFxHgpqfLED-utuOBhg6_sVH9JVpPHzDKKFXqdFsaXPzOnhd-p800U1KkZ_CKPJOV2tECvq6ySIfupVrpY56eoZfiTibLjgpk2jCbnAd5YehpSDPpEjBA_Ml61Vn-5WzRikc07fVaYP7_W2HOKXxAmM74B1781t9JomKIoLNsU" alt="Canmore Logo" class="h-8 object-cover rounded"><span class="font-headline-md text-headline-md font-bold text-primary">Canmore</span></div>
+<!-- Navigation Links -->
+<nav class="hidden md:flex gap-6 h-full items-center" data-active-classes="text-primary border-b-2 border-primary font-semibold">
+<a class="text-on-surface-variant hover:text-primary transition-colors hover:bg-surface-container-low px-3 py-2 rounded-lg font-label-md text-label-md transition-all duration-200 active:scale-95" data-path="overview" href="#">Overview</a>
+<a class="text-on-surface-variant hover:text-primary transition-colors hover:bg-surface-container-low px-3 py-2 rounded-lg font-label-md text-label-md transition-all duration-200 active:scale-95" data-path="income" href="#">Income</a>
+<a class="text-on-surface-variant hover:text-primary transition-colors hover:bg-surface-container-low px-3 py-2 rounded-lg font-label-md text-label-md transition-all duration-200 active:scale-95" data-path="expenses" href="#">Expenses</a>
+<a class="text-on-surface-variant hover:text-primary transition-colors hover:bg-surface-container-low px-3 py-2 rounded-lg font-label-md text-label-md transition-all duration-200 active:scale-95" data-path="reports" href="#">Reports</a>
+<a aria-current="page" class="transition-colors hover:bg-surface-container-low px-3 py-2 rounded-lg transition-all duration-200 active:scale-95 text-primary border-b-2 border-primary font-semibold" data-path="integrations" href="#">Integrations</a>
+</nav>
+</div>
+<div class="flex items-center gap-4">
+<!-- Search Input -->
+<div class="hidden md:flex items-center bg-surface-container-low rounded-full px-4 py-2 border border-outline-variant focus-within:border-primary transition-colors">
+<span class="material-symbols-outlined text-outline-variant mr-2" data-icon="search">search</span>
+<input class="bg-transparent border-none focus:ring-0 text-body-md font-body-md p-0 w-48 text-on-surface" placeholder="Search..." type="text">
+</div>
+<!-- Trailing Icons -->
+<button class="text-on-surface-variant hover:bg-surface-container-low p-2 rounded-full transition-colors active:scale-95">
+<span class="material-symbols-outlined" data-icon="notifications">notifications</span>
+</button>
+<button class="text-on-surface-variant hover:bg-surface-container-low p-2 rounded-full transition-colors active:scale-95">
+<span class="material-symbols-outlined" data-icon="help">help</span>
+</button>
+<!-- Profile -->
+<button class="ml-2 w-8 h-8 rounded-full overflow-hidden border border-outline-variant hover:shadow-sm transition-all active:scale-95">
+<img alt="User profile" class="w-full h-full object-cover" data-alt="A small, professional headshot of a diverse young professional wearing smart casual attire. The lighting is soft and flattering, set against a clean, light studio background. The image has a friendly, warm corporate aesthetic suitable for a modern finance app avatar." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBeBHNbn6gH5rQYSUQJSW_3kyknjNzVhxqIC4vA9SbxxEL5X6I0jPOVzZQ1RBTJ9pEjx39YK_OvBnUp9WkTT02RjHHkp7Mbji4xwJlbH8VNmJFsNpMW82wV7sSN6FvqkEuV0S59TnrvtcpIYfrXozJ6M4txhQnwI0M1wWMv4T71LbCo0u54y2pp3Djt1W539Y9PiF6dP5g4fNKrlQH79qCl8cJt_HkPy8yE5xn4tsPz0bG3aJp1My0gpg">
+</button>
+</div>
+</div>
+</header>
+<div class="mx-auto w-full max-w-container-max relative">
+<!-- SideNavBar -->
+<aside class="fixed left-0 top-16 h-[calc(100vh-64px)] w-64 flex flex-col p-4 z-40 bg-surface-container-low border-r border-outline-variant/30 transition-transform duration-150 ease-in-out hidden md:flex">
+<!-- Header -->
+<div class="flex items-center gap-3 mb-8 px-2">
+<div class="w-10 h-10 rounded-lg overflow-hidden bg-white shadow-sm border border-outline-variant/30 flex items-center justify-center">
+<span class="material-symbols-outlined text-primary" data-icon="storefront">storefront</span>
+</div>
+<div>
+<h2 class="font-headline-md text-headline-md text-primary text-base leading-tight">My Business</h2>
+<p class="font-label-md text-label-md text-on-surface-variant text-xs">Growth Tier</p>
+</div>
+</div>
+<!-- Tabs -->
+<nav class="flex-1 flex flex-col gap-2">
+<a class="text-on-surface-variant flex items-center gap-3 px-4 py-3 hover:bg-surface-container-high rounded-lg transition-transform duration-150 ease-in-out" data-path="profile" href="#">
+<span class="material-symbols-outlined" data-icon="account_circle">account_circle</span>
+<span class="font-label-md text-label-md">Profile</span>
+</a>
+<a class="text-on-surface-variant flex items-center gap-3 px-4 py-3 hover:bg-surface-container-high rounded-lg transition-transform duration-150 ease-in-out" data-path="settings" href="#">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+<span class="font-label-md text-label-md">Settings</span>
+</a>
+</nav>
+<!-- Footer -->
+<div class="mt-auto flex flex-col gap-4">
+<button class="w-full py-2 px-4 bg-primary text-on-primary font-label-md text-label-md rounded-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200">
+                    Upgrade Plan
+                </button>
+<a class="text-on-surface-variant flex items-center gap-3 px-4 py-3 hover:bg-surface-container-high rounded-lg transition-transform duration-150 ease-in-out mt-2 border-t border-outline-variant/30 pt-4" href="#">
+<span class="material-symbols-outlined" data-icon="logout">logout</span>
+<span class="font-label-md text-label-md">Logout</span>
+</a>
+</div>
+</aside>
+<!-- Main Content Area -->
+<main class="pt-16 md:pl-64 p-gutter md:p-lg pb-24 min-h-screen"><div class="flex flex-col w-full">
+<!-- Header & Rowboat Action Ribbon -->
+<section class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8">
+<div class="max-w-2xl">
+<div class="flex items-center gap-2 mb-2">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary-container/10 text-primary">
+<span class="w-1.5 h-1.5 rounded-full bg-primary mr-1.5"></span>
+          Runtime Orchestration
+        </span>
+<span class="text-xs font-medium text-on-surface-variant font-label-md">Rowboat Engine v2.4</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">
+        Integrations &amp; Connected Tools
+      </h1>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1">
+        Manage runtime connections, review synced data, and coordinate external business workflows.
+      </p>
+</div>
+<!-- Quick Actions / Rowboat Navigation Bar -->
+<div class="flex flex-wrap items-center gap-2.5 bg-surface-container-low p-1.5 rounded-xl">
+<a class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-label-md shadow-sm hover:bg-surface-bright transition-all" href="#rowboat-settings">
+<span class="material-symbols-outlined text-base text-primary">tune</span>
+<span class="">Rowboat Settings</span>
+</a>
+<a class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-label-md shadow-sm hover:bg-surface-bright transition-all group" href="#connected-accounts">
+<span class="material-symbols-outlined text-base text-secondary">verified_user</span>
+<span class="">Connected Accounts &amp; Permissions</span>
+<span class="material-symbols-outlined text-xs text-on-surface-variant group-hover:translate-x-0.5 transition-transform">open_in_new</span>
+</a>
+<a class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md shadow-sm hover:opacity-95 transition-all" href="#mcp-config" title="Secret and credential entry occurs securely in Rowboat isolated vault">
+<span class="material-symbols-outlined text-base">terminal</span>
+<span class="">MCP Server Config</span>
+<span class="material-symbols-outlined text-xs text-on-primary-container">lock</span>
+</a>
+</div>
+</section>
+<!-- Rowboat Trust & Security Notice Banner -->
+<div class="mb-8 p-4 rounded-xl bg-surface-container-lowest shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+<div class="flex items-center gap-3">
+<div class="w-9 h-9 rounded-lg bg-secondary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-secondary-fixed text-lg">shield</span>
+</div>
+<div>
+<p class="font-label-md text-label-md text-on-surface font-semibold">Zero-Trust Credential Isolation</p>
+<p class="font-label-md text-xs text-on-surface-variant">OAuth tokens, API keys, and sensitive secrets never leave your authenticated Rowboat vault. Canmore queries sandboxed read-only tools.</p>
+</div>
+</div>
+<div class="flex items-center gap-2 self-end md:self-center shrink-0">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-secondary/10 text-secondary">
+<span class="material-symbols-outlined text-xs">check_circle</span>
+        Vault Sync Nominal
+      </span>
+</div>
+</div>
+<!-- Main Grid: Connectors (Left 8 cols) + Quick Restock Drawer Preview (Right 4 cols) -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start mb-12">
+<!-- Connectors Column (8 Cols) -->
+<div class="lg:col-span-8 space-y-6">
+<div class="flex items-center justify-between pb-1">
+<div class="flex items-center gap-2">
+<h2 class="font-headline-md text-headline-md text-on-surface">Active Connectors</h2>
+<span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-surface-container-high text-on-surface-variant">7 Configured</span>
+</div>
+<div class="flex items-center gap-2 text-xs font-medium text-on-surface-variant">
+<span class="w-2 h-2 rounded-full bg-secondary"></span> 4 Online
+          <span class="w-2 h-2 rounded-full bg-tertiary ml-2"></span> 1 Pending
+          <span class="w-2 h-2 rounded-full bg-error ml-2"></span> 1 Error
+        </div>
+</div>
+<!-- Connector Cards Stack -->
+<div class="space-y-4">
+<!-- 1. Google Workspace -->
+<div class="bg-surface-container-lowest p-5 rounded-xl shadow-sm hover:shadow-md transition-shadow">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div class="flex items-start gap-4">
+<div class="w-12 h-12 rounded-xl bg-surface-container-low flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-primary text-2xl">mail</span>
+</div>
+<div>
+<div class="flex items-center gap-2.5 flex-wrap">
+<h3 class="font-headline-md text-base font-semibold text-on-surface">Google Workspace</h3>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-secondary-fixed text-on-secondary-fixed">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                    Connected
+                  </span>
+</div>
+<p class="font-body-md text-sm text-on-surface-variant mt-0.5">Gmail, Calendar, Drive attachments indexer</p>
+<div class="flex items-center gap-4 mt-2 text-xs text-on-surface-variant">
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-xs">account_circle</span>
+                    finance@mybusiness.com
+                  </span>
+<span class="">•</span>
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-xs">schedule</span>
+                    Last synced 4 mins ago
+                  </span>
+</div>
+</div>
+</div>
+<div class="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 pt-2 sm:pt-0">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-low text-primary hover:bg-surface-container font-label-md text-label-md transition-all active:scale-95 flex items-center gap-1.5">
+<span class="material-symbols-outlined text-base">sync</span>
+                Sync Now
+              </button>
+<button class="px-3 py-1 text-on-surface-variant hover:text-primary font-label-md text-xs transition-colors">
+                View Synced Logs
+              </button>
+</div>
+</div>
+</div>
+<!-- 2. Slack -->
+<div class="bg-surface-container-lowest p-5 rounded-xl shadow-sm hover:shadow-md transition-shadow">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div class="flex items-start gap-4">
+<div class="w-12 h-12 rounded-xl bg-surface-container-low flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-secondary text-2xl">forum</span>
+</div>
+<div>
+<div class="flex items-center gap-2.5 flex-wrap">
+<h3 class="font-headline-md text-base font-semibold text-on-surface">Slack</h3>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-secondary-fixed text-on-secondary-fixed">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                    Connected
+                  </span>
+</div>
+<p class="font-body-md text-sm text-on-surface-variant mt-0.5">Dispatches real-time cash flow threshold pings</p>
+<div class="flex items-center gap-4 mt-2 text-xs text-on-surface-variant">
+<span class="inline-flex items-center gap-1 font-mono text-on-surface">
+<span class="material-symbols-outlined text-xs">tag</span>
+                    #finance-alerts
+                  </span>
+<span class="">•</span>
+<span class="">Last synced 12 mins ago</span>
+</div>
+</div>
+</div>
+<div class="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 pt-2 sm:pt-0">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-low text-on-surface hover:bg-surface-container font-label-md text-label-md transition-all active:scale-95">
+                Configure Channels
+              </button>
+</div>
+</div>
+</div>
+<!-- 3. Microsoft 365 -->
+<div class="bg-surface-container-lowest p-5 rounded-xl shadow-sm hover:shadow-md transition-shadow">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div class="flex items-start gap-4">
+<div class="w-12 h-12 rounded-xl bg-tertiary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-tertiary text-2xl">mark_email_unread</span>
+</div>
+<div>
+<div class="flex items-center gap-2.5 flex-wrap">
+<h3 class="font-headline-md text-base font-semibold text-on-surface">Microsoft 365</h3>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-tertiary-fixed text-on-tertiary-fixed-variant">
+<span class="material-symbols-outlined text-xs">warning</span>
+                    Authorization Needed
+                  </span>
+</div>
+<p class="font-body-md text-sm text-tertiary mt-1">
+                  OAuth token expired. Re-authenticate via Rowboat Connected Accounts to continue receiving Outlook invoices.
+                </p>
+<div class="mt-2 text-xs text-on-surface-variant">
+                  Scope: Outlook, OneDrive sync
+                </div>
+</div>
+</div>
+<div class="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 pt-2 sm:pt-0">
+<button class="px-3.5 py-2 rounded-lg bg-surface-container-high text-primary font-label-md text-label-md hover:bg-surface-dim transition-all flex items-center gap-1.5 active:scale-95">
+<span class="">Re-authorize in Rowboat</span>
+<span class="material-symbols-outlined text-xs">open_in_new</span>
+</button>
+</div>
+</div>
+</div>
+<!-- 4. Fireflies.ai -->
+<div class="bg-surface-container-lowest p-5 rounded-xl shadow-sm hover:shadow-md transition-shadow">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div class="flex items-start gap-4">
+<div class="w-12 h-12 rounded-xl bg-primary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-primary text-2xl">graphic_eq</span>
+</div>
+<div class="flex-1">
+<div class="flex items-center gap-2.5 flex-wrap">
+<h3 class="font-headline-md text-base font-semibold text-on-surface">Fireflies.ai</h3>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-fixed text-on-primary-fixed-variant">
+<span class="material-symbols-outlined text-xs animate-spin">refresh</span>
+                    Syncing...
+                  </span>
+</div>
+<p class="font-body-md text-sm text-on-surface-variant mt-1">
+                  Fetching recent client meeting transcript notes (78%)...
+                </p>
+<!-- Mini Progress Bar -->
+<div class="w-full sm:w-64 bg-surface-container-high rounded-full h-1.5 mt-2.5 overflow-hidden">
+<div class="bg-primary h-1.5 rounded-full transition-all duration-500" style="width: 78%"></div>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-2 text-xs text-on-surface-variant shrink-0">
+<span class="">Extracting billable hours</span>
+</div>
+</div>
+</div>
+<!-- 5. Local MCP Servers -->
+<div class="bg-surface-container-lowest p-5 rounded-xl shadow-sm hover:shadow-md transition-shadow">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div class="flex items-start gap-4">
+<div class="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-surface text-2xl">developer_board</span>
+</div>
+<div>
+<div class="flex items-center gap-2.5 flex-wrap">
+<h3 class="font-headline-md text-base font-semibold text-on-surface">Local MCP Servers</h3>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-secondary-fixed text-on-secondary-fixed">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                    Connected
+                  </span>
+</div>
+<p class="font-body-md text-sm text-on-surface-variant mt-0.5">Filesystem &amp; SQLite Model Context Protocol bridge</p>
+<div class="flex items-center gap-3 mt-2 text-xs">
+<span class="px-2 py-0.5 rounded bg-surface-container font-mono text-on-surface">Port 8080</span>
+<span class="text-on-surface-variant">•</span>
+<span class="text-secondary font-medium">14 tools discovered</span>
+<span class="text-on-surface-variant">•</span>
+<span class="text-on-surface-variant">Read-only sandbox</span>
+</div>
+</div>
+</div>
+<div class="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 pt-2 sm:pt-0">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-low text-on-surface hover:bg-surface-container font-label-md text-label-md transition-all active:scale-95 flex items-center gap-1">
+<span class="">Manage MCP in Rowboat</span>
+<span class="material-symbols-outlined text-xs">open_in_new</span>
+</button>
+</div>
+</div>
+</div>
+<!-- 6. Quickbooks Desktop Connector -->
+<div class="bg-surface-container-lowest p-5 rounded-xl shadow-sm hover:shadow-md transition-shadow">
+<div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+<div class="flex items-start gap-4">
+<div class="w-12 h-12 rounded-xl bg-error-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-error text-2xl">sync_problem</span>
+</div>
+<div>
+<div class="flex items-center gap-2.5 flex-wrap">
+<h3 class="font-headline-md text-base font-semibold text-on-surface">Quickbooks Desktop Connector</h3>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-error-container text-on-error-container">
+<span class="material-symbols-outlined text-xs">error</span>
+                    Connection Error
+                  </span>
+</div>
+<!-- Error Details Card -->
+<div class="mt-2.5 p-3 rounded-lg bg-error-container/40 text-on-error-container text-xs font-body-md">
+<p class="font-semibold">Network timeout: Unable to reach host daemon.</p>
+<p class="mt-0.5 text-on-surface-variant">Recovery action: Ensure daemon is running on port 5110 or test socket handshake.</p>
+</div>
+</div>
+</div>
+<div class="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 pt-2 sm:pt-0">
+<button class="px-3 py-1.5 rounded-lg bg-error text-on-error hover:bg-opacity-90 font-label-md text-label-md transition-all active:scale-95 shadow-sm">
+                Retry Handshake
+              </button>
+<button class="px-3 py-1 text-on-surface-variant hover:text-error font-label-md text-xs transition-colors flex items-center gap-1">
+<span class="">Troubleshoot via Rowboat</span>
+<span class="material-symbols-outlined text-xs">open_in_new</span>
+</button>
+</div>
+</div>
+</div>
+<!-- 7. Legacy EDI Connector -->
+<div class="bg-surface-container-lowest p-5 rounded-xl shadow-sm opacity-80 hover:opacity-100 transition-opacity">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div class="flex items-start gap-4">
+<div class="w-12 h-12 rounded-xl bg-surface-container-high flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-outline text-2xl">dns</span>
+</div>
+<div>
+<div class="flex items-center gap-2.5 flex-wrap">
+<h3 class="font-headline-md text-base font-semibold text-on-surface">Legacy EDI Connector</h3>
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface-container-high text-on-surface-variant">
+                    Unsupported in Current Runtime
+                  </span>
+</div>
+<p class="font-body-md text-sm text-on-surface-variant mt-1">Requires Enterprise Cloud Bridge runtime add-on to interpret ANSI X12 files.</p>
+</div>
+</div>
+<div class="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 pt-2 sm:pt-0">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container text-on-surface-variant hover:text-primary font-label-md text-label-md transition-all">
+                Learn More
+              </button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Right Drawer Preview: Email Supplier Restocking Flow (4 Cols) -->
+<div class="lg:col-span-4">
+<div class="sticky top-20 bg-surface-container-lowest rounded-2xl p-6 shadow-md">
+<!-- Drawer Header -->
+<div class="flex items-start justify-between pb-3">
+<div>
+<div class="flex items-center gap-2 mb-1">
+<span class="material-symbols-outlined text-primary text-xl">outgoing_mail</span>
+<span class="font-label-md text-xs uppercase tracking-wider font-bold text-primary">Human-in-the-Loop Action</span>
+</div>
+<h2 class="font-headline-md text-lg font-semibold text-on-surface">Draft: Purchase Order Restock Notice</h2>
+</div>
+<span class="p-1.5 rounded-lg bg-surface-container text-on-surface-variant hover:bg-surface-container-high cursor-pointer">
+<span class="material-symbols-outlined text-sm">dock_to_right</span>
+</span>
+</div>
+<p class="font-body-md text-xs text-on-surface-variant mb-4">Review and edit before sending. Canmore never sends emails automatically — your explicit confirmation is required.</p>
+<!-- Restock Form Fields -->
+<div class="space-y-3.5">
+<!-- Supplier Field -->
+<div>
+<label class="block font-label-md text-xs font-medium text-on-surface-variant mb-1">Supplier</label>
+<div class="flex items-center px-3 py-2 rounded-lg bg-surface-container-low text-xs text-on-surface">
+<span class="material-symbols-outlined text-sm mr-2 text-outline">store</span>
+<input class="w-full bg-transparent border-0 p-0 text-xs text-on-surface font-body-md focus:ring-0" type="text" value="Apex Office Solutions (orders@apexoffice.com)">
+</div>
+</div>
+<!-- SKU & Item -->
+<div>
+<label class="block font-label-md text-xs font-medium text-on-surface-variant mb-1">SKU &amp; Item Name</label>
+<div class="px-3 py-2 rounded-lg bg-surface-container-low text-xs text-on-surface">
+<input class="w-full bg-transparent border-0 p-0 text-xs font-medium focus:ring-0" type="text" value="IT-MSE-004 — Ergonomic Wireless Mouse">
+</div>
+</div>
+<!-- Split Stock & Quantity -->
+<div class="grid grid-cols-2 gap-2">
+<div>
+<label class="block font-label-md text-xs font-medium text-on-surface-variant mb-1">Current / Threshold</label>
+<div class="px-3 py-2 rounded-lg bg-tertiary-fixed/40 text-on-tertiary-fixed-variant text-xs font-semibold">
+                2 left (Threshold: 10)
+              </div>
+</div>
+<div>
+<label class="block font-label-md text-xs font-medium text-on-surface-variant mb-1">Order Quantity</label>
+<div class="px-3 py-2 rounded-lg bg-surface-container-low text-xs">
+<input class="w-full bg-transparent border-0 p-0 text-xs font-semibold text-primary focus:ring-0" type="text" value="15 units">
+</div>
+</div>
+</div>
+<!-- PO Reference -->
+<div>
+<label class="block font-label-md text-xs font-medium text-on-surface-variant mb-1">Purchase Order Ref</label>
+<div class="px-3 py-2 rounded-lg bg-surface-container-low text-xs font-mono text-on-surface">
+<input class="w-full bg-transparent border-0 p-0 text-xs font-mono focus:ring-0" type="text" value="PO-2023-1088">
+</div>
+</div>
+<!-- Message Body -->
+<div>
+<div class="flex justify-between items-center mb-1">
+<label class="font-label-md text-xs font-medium text-on-surface-variant">Message Content</label>
+<span class="text-[11px] text-secondary font-medium">Standard PO Template</span>
+</div>
+<textarea class="w-full p-2.5 rounded-lg bg-surface-container-low text-xs text-on-surface font-body-md focus:bg-surface-container-lowest focus:ring-1 focus:ring-primary leading-relaxed resize-none" rows="5">Hello Apex Team,
+
+Please process restock order PO-2023-1088 for 15 units of Ergonomic Wireless Mouse (SKU: IT-MSE-004) at contracted pricing. Deliver to 742 Evergreen Terrace suite 400.
+
+Thank you,
+Finance &amp; Operations Team</textarea>
+</div>
+<!-- Guardrail Notice -->
+<div class="p-2.5 rounded-lg bg-surface-container-high/60 flex items-start gap-2">
+<span class="material-symbols-outlined text-sm text-primary mt-0.5">verified</span>
+<p class="text-[11px] text-on-surface-variant leading-tight">
+              Emails are never dispatched automatically. Click <strong class="text-on-surface font-semibold">"Confirm &amp; Send Email"</strong> to authorize dispatch.
+            </p>
+</div>
+<!-- Drawer Action Buttons -->
+<div class="pt-2 space-y-2">
+<button class="w-full py-2.5 px-4 rounded-xl bg-primary text-on-primary font-label-md text-label-md font-semibold hover:bg-primary-container shadow-sm flex items-center justify-center gap-2 active:scale-98 transition-all">
+<span class="material-symbols-outlined text-base">send</span>
+<span class="">Confirm &amp; Send Email</span>
+</button>
+<div class="grid grid-cols-2 gap-2">
+<button class="py-2 px-3 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container font-label-md text-xs transition-colors">
+                Save as Template
+              </button>
+<button class="py-2 px-3 rounded-lg bg-surface-container-low text-on-surface-variant hover:text-error hover:bg-error-container/30 font-label-md text-xs transition-colors">
+                Cancel Draft
+              </button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Prominent External Data Review Flow Section -->
+<section class="mt-4">
+<div class="flex items-center justify-between mb-4">
+<div>
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary animate-pulse"></span>
+<h2 class="font-headline-md text-headline-md text-on-surface">Pending External Data Review</h2>
+</div>
+<p class="font-body-md text-sm text-on-surface-variant mt-0.5">
+          External data is treated as supporting context and held in staging until explicitly reviewed and approved.
+        </p>
+</div>
+<span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-tertiary-fixed text-on-tertiary-fixed-variant">
+<span class="material-symbols-outlined text-xs">pending_actions</span>
+        1 Pending Ingestion
+      </span>
+</div>
+<!-- Staged Review Card -->
+<div class="bg-surface-container-lowest rounded-2xl shadow-sm overflow-hidden">
+<!-- Staging Metadata Bar -->
+<div class="p-4 sm:p-5 bg-surface-container-low flex flex-col md:flex-row md:items-center justify-between gap-3">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-primary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-primary">picture_as_pdf</span>
+</div>
+<div>
+<div class="flex items-center gap-2">
+<span class="font-headline-md text-sm font-semibold text-on-surface">Gmail &amp; Drive Sync</span>
+<span class="text-xs text-on-surface-variant font-mono">invoice_attachment_acme_oct.pdf</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-0.5">
+              Retrieval Time: Today, 10:42 AM via Google Workspace connector
+            </p>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<span class="px-2.5 py-1 rounded bg-secondary-fixed text-on-secondary-fixed text-xs font-medium flex items-center gap-1">
+<span class="material-symbols-outlined text-xs">verified</span>
+            Parsed High Confidence (99.2%)
+          </span>
+</div>
+</div>
+<!-- Data Inspector Preview Table -->
+<div class="p-6">
+<div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-6 pb-4">
+<div>
+<span class="font-label-md text-xs text-on-surface-variant uppercase tracking-wider font-semibold">Extracted Entity</span>
+<div class="text-lg font-headline-md font-bold text-on-surface mt-0.5">Acme Supplies Co.</div>
+<span class="text-xs text-on-surface-variant">Vendor Tax ID: XX-XXXX9812 • Terms: Net 30</span>
+</div>
+<div class="text-left md:text-right">
+<span class="font-label-md text-xs text-on-surface-variant uppercase tracking-wider font-semibold">Staged Invoice Total</span>
+<div class="font-display-lg text-3xl font-bold text-primary mt-0.5">$1,450.00</div>
+<span class="text-xs text-secondary font-medium">Matches Pre-approved Purchase Requisition</span>
+</div>
+</div>
+<!-- Line items table -->
+<div class="overflow-x-auto rounded-xl bg-surface-container-low/50 p-1 mb-6">
+<table class="w-full text-left text-xs">
+<thead>
+<tr class="text-on-surface-variant font-label-md uppercase tracking-wider">
+<th class="p-3">Item Description</th>
+<th class="p-3">Category Code</th>
+<th class="p-3 text-right">Quantity</th>
+<th class="p-3 text-right">Unit Price</th>
+<th class="p-3 text-right">Ext. Total</th>
+</tr>
+</thead>
+<tbody class="font-body-md text-on-surface divide-y divide-surface-container">
+<tr>
+<td class="p-3 font-medium">Ergonomic Desk Accessories &amp; Mounts</td>
+<td class="p-3"><span class="px-2 py-0.5 rounded bg-surface-container font-mono text-[11px]">6100-OFFICE</span></td>
+<td class="p-3 text-right">10</td>
+<td class="p-3 text-right font-mono">$45.00</td>
+<td class="p-3 text-right font-mono font-semibold">$450.00</td>
+</tr>
+<tr>
+<td class="p-3 font-medium">Recycled Print Cartridge Multipacks (Cyan, Magenta, Black)</td>
+<td class="p-3"><span class="px-2 py-0.5 rounded bg-surface-container font-mono text-[11px]">6105-SUPPLIES</span></td>
+<td class="p-3 text-right">5</td>
+<td class="p-3 text-right font-mono">$120.00</td>
+<td class="p-3 text-right font-mono font-semibold">$600.00</td>
+</tr>
+<tr>
+<td class="p-3 font-medium">Quarterly Printer Maintenance &amp; Sanitization Service</td>
+<td class="p-3"><span class="px-2 py-0.5 rounded bg-surface-container font-mono text-[11px]">6200-EQUIP-MAINT</span></td>
+<td class="p-3 text-right">1</td>
+<td class="p-3 text-right font-mono">$400.00</td>
+<td class="p-3 text-right font-mono font-semibold">$400.00</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Approval Actions Bar -->
+<div class="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
+<button class="inline-flex items-center gap-1.5 text-on-surface-variant hover:text-primary font-label-md text-xs transition-colors">
+<span class="material-symbols-outlined text-base">code</span>
+            Inspect Raw Data Payload (JSON)
+          </button>
+<div class="flex items-center gap-3 w-full sm:w-auto">
+<button class="flex-1 sm:flex-none px-4 py-2 rounded-lg bg-surface-container text-on-surface font-label-md text-label-md hover:bg-error-container hover:text-on-error-container transition-colors">
+              Reject
+            </button>
+<button class="flex-1 sm:flex-none px-6 py-2.5 rounded-lg bg-primary text-on-primary font-label-md text-label-md font-semibold hover:bg-primary-container shadow-sm flex items-center justify-center gap-2 transition-all active:scale-95">
+<span class="material-symbols-outlined text-lg">check_circle</span>
+<span class="">Approve &amp; Import to Canmore</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+</div></main>
+</div>
+
+
+</body></html>

@@ -16,6 +16,9 @@ import {
   Plug,
   Sparkles
 } from 'lucide-react';
+import { useTheme } from '@/contexts/theme-context';
+import canmoreDarkMark from '../assets/canmore-three-sisters-mark-dark.svg';
+import canmoreLightMark from '../assets/canmore-three-sisters-mark-light.svg';
 import { PROFILE_AVATARS } from '../data/initialData';
 
 interface TopNavBarProps {
@@ -31,6 +34,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
   onOpenUpgradeModal,
   onOpenIntegrations,
 }) => {
+  const { resolvedTheme } = useTheme();
   const [searchQuery, setSearchQuery] = useState('');
   const [showNotifications, setShowNotifications] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -78,17 +82,22 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
       <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
         {/* Left: Brand Logo and Search */}
         <div className="flex items-center gap-6 lg:gap-10">
-          <button 
+          <button
             id="brand-logo-btn"
+            aria-label="Canmore home"
             onClick={() => onTabChange('overview')}
             className="flex items-center gap-3 group text-left cursor-pointer"
           >
-            <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center shadow-md shadow-indigo-100 transition-transform group-hover:scale-105">
-              <div className="w-4 h-4 border-2 border-white rounded-xs"></div>
+            <div className="w-14 h-10 flex items-center justify-center overflow-hidden shrink-0">
+              <img
+                src={resolvedTheme === 'dark' ? canmoreDarkMark : canmoreLightMark}
+                alt=""
+                className="w-full h-full object-contain"
+              />
             </div>
             <div>
               <span className="text-xl font-bold tracking-tight text-slate-900 block leading-tight">
-                FinGage
+                Canmore
               </span>
               <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest block">
                 System Active
@@ -217,7 +226,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
                 <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-4 z-50 animate-in fade-in duration-150">
                   <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2 flex items-center gap-2">
                     <HelpCircle size={15} className="text-indigo-600" />
-                    FinGage Assistance
+                    Canmore Assistance
                   </h4>
                   <p className="text-xs text-slate-500 leading-relaxed mb-3">
                     Unified ledger, warehouse inventory buffers, and statutory payroll filings.

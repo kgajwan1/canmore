@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ThemeProvider } from '@/contexts/theme-context';
 import { TopNavBar } from './TopNavBar';
 
 describe('TopNavBar', () => {
@@ -8,12 +9,14 @@ describe('TopNavBar', () => {
   it('opens integrations from the profile menu', () => {
     const onOpenIntegrations = vi.fn();
     render(
-      <TopNavBar
-        activeTab="overview"
-        onTabChange={vi.fn()}
-        onOpenUpgradeModal={vi.fn()}
-        onOpenIntegrations={onOpenIntegrations}
-      />,
+      <ThemeProvider defaultTheme="light">
+        <TopNavBar
+          activeTab="overview"
+          onTabChange={vi.fn()}
+          onOpenUpgradeModal={vi.fn()}
+          onOpenIntegrations={onOpenIntegrations}
+        />
+      </ThemeProvider>,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'User profile' }));
