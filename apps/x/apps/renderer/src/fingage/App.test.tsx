@@ -1,11 +1,17 @@
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render as testingRender, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ThemeProvider } from '@/contexts/theme-context';
 import App from './App';
 import type { InventoryMovement } from './types';
 import type { IPCChannels } from '@x/shared/dist/ipc.js';
 
 type TestSnapshot = NonNullable<IPCChannels['fingage:businessLoad']['res']['snapshot']>;
 type TestMutation = IPCChannels['fingage:businessMutate']['req']['mutations'][number];
+
+function render(ui: ReactNode) {
+  return testingRender(<ThemeProvider defaultTheme="light">{ui}</ThemeProvider>);
+}
 
 function applyMutations(snapshot: TestSnapshot, mutations: TestMutation[]): void {
   const data = snapshot as unknown as Record<string, unknown>;
