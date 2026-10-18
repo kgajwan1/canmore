@@ -368,6 +368,9 @@ interface RowboatApi {
 - **2026-10-14:** Require verified TLS with trusted Azure root certificates. One-off Cloud Shell access uses a temporary exact-egress-IP firewall rule; do not enable broad access from all Azure services.
 - **2026-10-16:** Make inventory accuracy and replenishment the first customer wedge: low-stock alerts lead to user-reviewed internal restock requests, then supplier delivery receipt updates on-hand stock and immutable movement history. Saving a request does not contact a supplier; external email/browser purchasing remains deferred until Task 5 provides a verified, reviewable action.
 - **2026-10-16:** Defer formal least-privilege grant minimization to enterprise hardening. MVP database verification still requires TLS, application-level business scoping, and a non-migration/non-admin app credential; excess grants are warnings, not a verification blocker.
+- **2026-10-17:** Canmore is the customer-facing brand for the FinGage UI; Rowboat remains the engine. Branding and logo updates are presentation-only and do not change runtime or business-data contracts.
+- **2026-10-17:** Expose a persistent dark-mode preference through the existing Rowboat theme setting, and use matching light/dark Canmore logo assets; do not add a FinGage-specific preference store.
+- **2026-10-17:** Keep the light- and dark-mode Integrations HTML exports as design references; omit screenshots and unrelated exported mockups from the repository.
 
 ## Task 4A PR Roadmap (PRs 1–5 Complete; Task 4A Complete)
 
