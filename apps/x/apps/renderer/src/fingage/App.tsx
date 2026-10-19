@@ -666,6 +666,13 @@ export default function App() {
         onOpenIntegrations={() => void window.rowboat.integrations.open()}
         onOpenSupport={() => {
           const metrics: Record<string, number | string> = {};
+          const context = { screen: activeTab, businessId: activeBusinessId, metrics };
+          // Directly dispatch host action to open support panel
+          window.dispatchEvent(new CustomEvent('rowboat:host-action', { detail: { action: 'support:open', context } }));
+          // Then invoke the normal host API if available
+          if (window.rowboat?.support?.open) {
+            void window.rowboat.support.open(context);
+          }
           if (activeTab === 'overview' || activeTab === 'reports') {
             Object.assign(metrics, {
               totalRevenue: operatingStats.totalRevenue,
