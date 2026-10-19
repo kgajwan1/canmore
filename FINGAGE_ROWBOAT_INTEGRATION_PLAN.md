@@ -202,6 +202,10 @@ interface RowboatApi {
 - Supplier email drafts contain the relevant restock context, remain editable, and are never sent without explicit confirmation.
 - Unsupported providers are clearly identified instead of being presented as working controls.
 
+**Implementation progress:** FinGage exposes Rowboat's Connected Accounts and MCP settings. The restock review creates an editable Gmail/Outlook provider draft with supplier, SKU, item name, requested quantity, shipping priority, and purchase estimate; sending remains a separate user action in the mail client. Connector-specific import and review flows are not implemented yet.
+
+**Status:** In progress (integration settings and supplier email draft implemented; connector import/review remains pending).
+
 **Depends on:** Tasks 3 and 4A.
 
 ### 6. Add the Contextual Support Assistant
