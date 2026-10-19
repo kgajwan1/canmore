@@ -145,7 +145,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
               type="button"
               onClick={onOpenSupport}
               aria-label="Ask Canmore"
-              className="flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+              className="cursor-pointer flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400"
             >
               <MessageCircle size={16} />
               <span className="hidden lg:inline">Canmore Support</span>
