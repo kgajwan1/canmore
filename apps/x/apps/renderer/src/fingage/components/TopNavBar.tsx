@@ -144,11 +144,11 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
             <button
               type="button"
               onClick={onOpenSupport}
-              aria-label="Ask FinGage Support"
-              className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 active:scale-95 transition-all"
+              aria-label="Ask Canmore"
+              className="flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400"
             >
               <MessageCircle size={16} />
-              <span className="hidden lg:inline">Ask FinGage</span>
+              <span className="hidden lg:inline">Canmore Support</span>
             </button>
             {/* Notifications Dropdown */}
             <div className="relative" ref={notifRef}>
