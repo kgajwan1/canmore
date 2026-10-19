@@ -119,6 +119,7 @@ describe('FinGage persisted business data', () => {
     const invoke = vi.fn(async (channel: string, args?: unknown) => {
         if (channel === 'fingage:businessList') return { activeBusinessId: 'default', businesses: [{ id: 'default', name: 'Northwind Studio' }] };
         if (channel === 'fingage:businessLoad') return { snapshot: savedSnapshot, storage: 'local' as const };
+        if (channel === 'fingage:availabilityLoad') return { location: null, commitments: [] };
         if (channel === 'fingage:businessExport') return { success: true, canceled: false };
         if (channel === 'fingage:businessActivate') return { success: true };
         if (channel === 'fingage:businessMutate') {

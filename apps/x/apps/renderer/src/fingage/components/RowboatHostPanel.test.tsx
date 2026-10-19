@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RowboatHostPanel } from './RowboatHostPanel';
 
 vi.mock('@/components/settings-dialog', () => ({
@@ -14,22 +15,92 @@ vi.mock('@/components/settings/connected-accounts-settings', () => ({
   ),
 }));
 
+const { sessionCallbacks } = vi.hoisted(() => ({
+  sessionCallbacks: new Map<string | undefined, (sessionId: string) => void>(),
+}));
+
+vi.mock('./RowboatSupportAssistant', () => ({
+  RowboatSupportAssistant: ({ context, sessionId, onSessionCreated }: {
+    context: { screen: string; businessId?: string };
+    sessionId: string | null;
+    onSessionCreated: (sessionId: string) => void;
+  }) => {
+    const [draft, setDraft] = useState('');
+    sessionCallbacks.set(context.businessId, onSessionCreated);
+    return (
+      <div>
+        <div>Support chat for {context.screen}</div>
+        <output aria-label="Support session">{sessionId ?? 'new session'}</output>
+        <input aria-label="Support draft" value={draft} onChange={(event) => setDraft(event.target.value)} />
+      </div>
+    );
+  },
+}));
+
+async function openSupport(businessId?: string, screenName = 'inventory') {
+  await act(async () => {
+    window.dispatchEvent(new CustomEvent('rowboat:host-action', {
+      detail: { action: 'support:open', context: { screen: screenName, businessId } },
+    }));
+  });
+}
+
 describe('RowboatHostPanel', () => {
+  beforeEach(() => sessionCallbacks.clear());
   afterEach(cleanup);
 
-  it('opens the support panel with supplied context', () => {
+  it('opens the support panel with supplied context', async () => {
     render(<RowboatHostPanel />);
-
-    act(() => {
-      window.dispatchEvent(new CustomEvent('rowboat:host-action', {
-        detail: { action: 'support:open', context: { screen: 'inventory' } },
-      }));
-    });
+    await openSupport();
 
     expect(screen.getByRole('region', { name: 'Rowboat Support' })).toBeInTheDocument();
-    expect(screen.getByText('inventory')).toBeInTheDocument();
+    expect(screen.getByText('Support chat for inventory')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close Rowboat panel' }));
     expect(screen.queryByRole('region', { name: 'Rowboat Support' })).not.toBeInTheDocument();
+  });
+
+  it('keeps a separate support session for each business and resumes it on return', async () => {
+    render(<RowboatHostPanel />);
+    await openSupport('business-a');
+    act(() => sessionCallbacks.get('business-a')?.('session-a'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Support draft' }), { target: { value: 'Business A question' } });
+    await openSupport('business-a', 'overview');
+    expect(screen.getByRole('textbox', { name: 'Support draft' })).toHaveValue('Business A question');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Rowboat panel' }));
+    await openSupport('business-b');
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('new session');
+    act(() => sessionCallbacks.get('business-b')?.('session-b'));
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('session-b');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Support draft' }), { target: { value: 'Business B question' } });
+
+    await openSupport('business-a');
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('session-a');
+    expect(screen.getByRole('textbox', { name: 'Support draft' })).toHaveValue('');
+    await openSupport('business-b');
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('session-b');
+  });
+
+  it('associates a late session creation with its original business', async () => {
+    render(<RowboatHostPanel />);
+    await openSupport('business-a');
+    const finishCreatingSessionA = sessionCallbacks.get('business-a');
+    await openSupport('business-b');
+    act(() => finishCreatingSessionA?.('session-a'));
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('new session');
+    await openSupport('business-a');
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('session-a');
+  });
+
+  it('does not reuse a business session for support without business context', async () => {
+    render(<RowboatHostPanel />);
+    await openSupport('business-a');
+    act(() => sessionCallbacks.get('business-a')?.('session-a'));
+    await openSupport();
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('new session');
+    act(() => sessionCallbacks.get(undefined)?.('unscoped-session'));
+    await openSupport('business-a');
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('session-a');
   });
 
   it('opens Rowboat connection and MCP settings from the integrations hub', async () => {

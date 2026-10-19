@@ -15,6 +15,7 @@ describe('TopNavBar', () => {
           onTabChange={vi.fn()}
           onOpenUpgradeModal={vi.fn()}
           onOpenIntegrations={onOpenIntegrations}
+          onOpenSupport={vi.fn()}
         />
       </ThemeProvider>,
     );
@@ -23,5 +24,23 @@ describe('TopNavBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Integrations' }));
 
     expect(onOpenIntegrations).toHaveBeenCalledOnce();
+  });
+
+  it('exposes a persistent support action in the main navigation', () => {
+    const onOpenSupport = vi.fn();
+    render(
+      <ThemeProvider defaultTheme="light">
+        <TopNavBar
+          activeTab="overview"
+          onTabChange={vi.fn()}
+          onOpenUpgradeModal={vi.fn()}
+          onOpenIntegrations={vi.fn()}
+          onOpenSupport={onOpenSupport}
+        />
+      </ThemeProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ask FinGage Support' }));
+    expect(onOpenSupport).toHaveBeenCalledOnce();
   });
 });

@@ -214,27 +214,32 @@ interface RowboatApi {
 
 **Work:**
 
-- Add a persistent support button to the FinGage shell.
-- Open the existing Rowboat session/chat runtime in a drawer or panel.
-- Attach current screen, selected record, date range, and relevant metrics as context.
-- Support approval flows for actions that change data or contact external services.
-- Add a read-only voice inventory availability assistant using OpenAI's voice API. The first release answers for one configured inventory location; keep location explicit in the domain/API contract so multiple locations can be supported later.
-- Let the model request availability only through a narrow, validated tool backed by the FinGage domain layer. The main process performs a business-scoped PostgreSQL read; database credentials and unrestricted query access are never exposed to the model or renderer.
-- Own the configured inventory location and reserved/committed quantity model required for availability. Persist those feature-specific records through Task 4A's domain API rather than expanding Task 4's base schema.
-- Calculate available quantity as on-hand quantity minus reserved or committed quantity. Include the configured location in the answer, and ask a clarifying question when the requested item cannot be resolved unambiguously.
+- [x] Add a persistent support button to the FinGage shell and open the existing Rowboat session/chat runtime in a panel.
+- [x] Attach current screen, business ID, and relevant screen metrics as session context. Selected-record and date-range context remain future work where those values are available in the UI.
+- [ ] Add approval flows before exposing any action that changes business data or contacts an external service. The current support agent has no such tools.
+- [x] Add read-only push-to-talk voice support using OpenAI transcription and speech APIs. The first release answers for one configured inventory location.
+- [x] Expose availability only through a narrow, validated tool. The main process scopes reads to the registered session's owner/business and the configured location; credentials and unrestricted database access are not exposed to the model or renderer. Local mode reads the corresponding user-scoped sidecar.
+- [x] Persist per-business location and reserved/committed quantity records in feature-specific storage without expanding Task 4A's base business-record schema.
+- [x] Calculate available quantity as on-hand quantity minus reserved and committed quantities. Return location with matches, and report ambiguous, missing, or unconfigured cases without guessing.
 
 **Acceptance criteria:**
 
-- The assistant can answer questions about the current FinGage view.
+- The assistant can answer questions using the current screen, business, and supplied metrics; selected-record and date-range context are not yet wired.
 - A user can ask by voice whether an item is available and receive a spoken answer based on current persisted inventory for the configured location.
 - Availability uses on-hand quantity minus reserved or committed quantity; the reservation/commitment data used by the calculation is defined and tested.
 - Voice availability is read-only, scoped to the active business, and limited to the configured location in the first release. The typed contract carries a location identifier to support future multi-location selection.
 - Ambiguous item matches and unavailable database/service states are reported clearly rather than answered with a guessed quantity.
-- Conversation state is handled by Rowboat sessions.
-- The assistant cannot mutate business data without explicit approval.
+- Conversation state is handled by Rowboat sessions, with a separate support session per business. Reopening support resumes that business's session; an existing lookup scope cannot be rebound to another business or owner, even after its read authorization expires.
+- Local availability reads use the registered owner's business-scoped storage for both signed-in and signed-out users.
+- Stopping a spoken answer prevents pending synthesis from starting playback; closing the panel also invalidates pending playback.
+- The assistant exposes no business-mutation or external-action tools until explicit approval flows are implemented.
 - Errors and unavailable integrations produce useful user-facing states.
 
 **Depends on:** Tasks 3 and 4A.
+
+**Implementation progress:** The persistent FinGage support action opens a Rowboat-backed session and supplies the current screen, business ID, and screen-relevant metrics. Its inline agent exposes only the validated, read-only inventory-availability tool; each session is mapped to an owner/business scope before lookup, and the location ID is explicit in the read contract. Inventory provides per-business location configuration and reserved/committed quantity management, persisted in the local sidecar or feature-specific PostgreSQL tables created by migration 8. Availability uses persisted on-hand stock minus reservations and commitments, with explicit ambiguity and missing-location results. Push-to-talk uses OpenAI transcription and speech endpoints in the main process, resolving the configured OpenAI key there; recognized questions use the same Rowboat session and assistant replies are spoken back. Selected-record/date-range context is not yet wired. No mutation or external-action tools are exposed, so approval flows are not enabled; any future action tool must add explicit approval before it is exposed.
+
+**Status:** In progress — read-only support, scoped availability, and voice are implemented; selected-record/date-range context and approval flows remain.
 
 ### 7. Add the Browser Controller Surface
 
@@ -375,6 +380,10 @@ interface RowboatApi {
 - **2026-10-17:** Canmore is the customer-facing brand for the FinGage UI; Rowboat remains the engine. Branding and logo updates are presentation-only and do not change runtime or business-data contracts.
 - **2026-10-17:** Expose a persistent dark-mode preference through the existing Rowboat theme setting, and use matching light/dark Canmore logo assets; do not add a FinGage-specific preference store.
 - **2026-10-17:** Keep the light- and dark-mode Integrations HTML exports as design references; omit screenshots and unrelated exported mockups from the repository.
+- **2026-10-18:** Keep the contextual support assistant read-only until a visible approval flow exists. Do not expose mutation or external-action tools before approval and confirmation behavior is implemented.
+- **2026-10-18:** Use OpenAI transcription and speech APIs for Task 6 push-to-talk; resolve the OpenAI credential in the Electron main process from Rowboat's existing provider configuration. Keep recognized text and replies in the existing Rowboat session.
+- **2026-10-18:** Model availability for one explicitly configured location per business. Treat the existing inventory `inStock` value as on-hand quantity, subtract persisted reserved and committed quantities, and carry the location ID through the validated read contract.
+- **2026-10-18:** Keep availability location/commitment records feature-specific (migration 8 in PostgreSQL, scoped sidecar in local mode), separate from Task 4A's base business records; expose them to the assistant only through the business-scoped read-only tool.
 
 ## Task 4A PR Roadmap (PRs 1–5 Complete; Task 4A Complete)
 

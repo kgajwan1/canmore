@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import type { InventoryItem, InventoryMovement, LowStockActionItem, RestockOrder, BusinessStats } from '../../types';
+import type { IPCChannels } from '@x/shared/dist/ipc.js';
+import { InventoryAvailabilitySettings } from '../InventoryAvailabilitySettings';
 import { 
   Download, 
   Plus, 
@@ -25,6 +27,12 @@ interface InventoryScreenProps {
   alerts: LowStockActionItem[];
   restockOrders: RestockOrder[];
   movementHistory: InventoryMovement[];
+  availability: IPCChannels['fingage:availabilityLoad']['res'];
+  availabilityIssue: string | null;
+  onConfigureAvailability: (name: string) => Promise<void>;
+  onMutateAvailabilityCommitment: (
+    mutation: IPCChannels['fingage:availabilityCommitmentMutate']['req']['mutation'],
+  ) => Promise<void>;
   onOpenNewItemModal: () => void;
   onOpenRestockModal: (item: LowStockActionItem) => void;
   onReceiveRestockOrder: (orderId: string) => void;
@@ -44,6 +52,10 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   alerts,
   restockOrders,
   movementHistory,
+  availability,
+  availabilityIssue,
+  onConfigureAvailability,
+  onMutateAvailabilityCommitment,
   onOpenNewItemModal,
   onOpenRestockModal,
   onReceiveRestockOrder,
@@ -176,6 +188,15 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           </button>
         </div>
       </div>
+
+      <InventoryAvailabilitySettings
+        key={`${availability.location?.id ?? 'unconfigured'}:${availability.location?.name ?? ''}`}
+        items={items}
+        availability={availability}
+        availabilityIssue={availabilityIssue}
+        onConfigure={onConfigureAvailability}
+        onMutateCommitment={onMutateAvailabilityCommitment}
+      />
 
       <section aria-label="Barcode stock movement" className="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm">
         <div className="flex items-center gap-2 mb-4">

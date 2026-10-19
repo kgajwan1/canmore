@@ -167,6 +167,24 @@ const FinGageInventoryMovementSchema = z.object({
   actorUserId: z.string().min(1),
 });
 
+const FinGageInventoryLocationSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1).max(120),
+});
+
+const FinGageInventoryCommitmentSchema = z.object({
+  id: z.string().min(1),
+  itemId: z.string().min(1),
+  quantity: z.number().int().positive(),
+  status: z.enum(['reserved', 'committed']),
+});
+
+const FinGageInventoryCommitmentMutationSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('create'), record: FinGageInventoryCommitmentSchema }),
+  z.object({ action: z.literal('update'), record: FinGageInventoryCommitmentSchema }),
+  z.object({ action: z.literal('delete'), id: z.string().min(1) }),
+]);
+
 const FinGageBusinessSnapshotSchema = z.object({
   profile: z.object({
     businessName: z.string().min(1),
@@ -300,6 +318,68 @@ export const ipcSchemas = {
       mutations: z.array(FinGageBusinessMutationSchema).min(1).max(100),
     }),
     res: z.object({ success: z.literal(true) }),
+  },
+  'fingage:availabilityLoad': {
+    req: z.object({ businessId: z.string().min(1) }),
+    res: z.object({
+      location: FinGageInventoryLocationSchema.nullable(),
+      commitments: z.array(FinGageInventoryCommitmentSchema),
+    }),
+  },
+  'fingage:availabilityConfigure': {
+    req: z.object({
+      businessId: z.string().min(1),
+      name: z.string().trim().min(1).max(120),
+    }),
+    res: z.object({ location: FinGageInventoryLocationSchema }),
+  },
+  'fingage:availabilityCommitmentMutate': {
+    req: z.object({
+      businessId: z.string().min(1),
+      mutation: FinGageInventoryCommitmentMutationSchema,
+    }),
+    res: z.object({ success: z.literal(true) }),
+  },
+  'fingage:availabilityRead': {
+    req: z.object({
+      businessId: z.string().min(1),
+      locationId: z.string().min(1),
+      query: z.string().trim().min(1).max(200),
+    }),
+    res: z.object({
+      status: z.enum(['not-configured', 'not-found', 'ambiguous', 'matched']),
+      location: FinGageInventoryLocationSchema.nullable(),
+      matches: z.array(z.object({
+        id: z.string().min(1),
+        name: z.string().min(1),
+        sku: z.string().min(1),
+        onHand: z.number().nonnegative(),
+        reserved: z.number().int().nonnegative(),
+        committed: z.number().int().nonnegative(),
+        available: z.number(),
+      })),
+    }),
+  },
+  'fingage:supportContextSet': {
+    req: z.object({
+      sessionId: z.string().min(1),
+      businessId: z.string().min(1),
+    }),
+    res: z.object({ success: z.literal(true) }),
+  },
+  'fingage:voiceTranscribe': {
+    req: z.object({
+      audioBase64: z.string().min(1).max(34_000_000),
+      mimeType: z.string().min(1).max(100).refine((mimeType) => mimeType.startsWith('audio/')),
+    }),
+    res: z.object({ text: z.string().trim().min(1).max(10_000) }),
+  },
+  'fingage:voiceSpeak': {
+    req: z.object({ text: z.string().trim().min(1).max(4_096) }),
+    res: z.object({
+      audioBase64: z.string().min(1),
+      mimeType: z.literal('audio/mpeg'),
+    }),
   },
   'fingage:businessExport': {
     req: z.object({

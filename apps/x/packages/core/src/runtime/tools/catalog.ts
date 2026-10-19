@@ -35,6 +35,33 @@ import { whiteboardTools } from "./domains/whiteboard.js";
 import { BuiltinToolsSchema } from "./types.js";
 export { coalesceCodeRunEvents } from "./domains/code.js";
 
+type FinGageAvailabilityReader = (sessionId: string, query: string) => Promise<unknown>;
+let finGageAvailabilityReader: FinGageAvailabilityReader | undefined;
+
+export function setFinGageAvailabilityReader(reader: FinGageAvailabilityReader): void {
+    finGageAvailabilityReader = reader;
+}
+
+const finGageInventoryAvailabilityTool = {
+    permission: "none" as const,
+    description: "Read on-hand, reserved, committed, and available quantity for one FinGage inventory item in the active business location. Read-only; use only for stock availability questions.",
+    inputSchema: z.object({
+        query: z.string().trim().min(1).max(200).describe("Exact SKU or item name, or a distinctive part of the item name"),
+    }),
+    execute: async (
+        input: { query: string },
+        context?: ToolContext,
+    ) => {
+        if (!context?.sessionId) {
+            return { error: "Inventory availability is available only in an active FinGage support session." };
+        }
+        if (!finGageAvailabilityReader) {
+            return { error: "FinGage inventory availability is not configured in this session." };
+        }
+        return finGageAvailabilityReader(context.sessionId, input.query);
+    },
+};
+
 // The builtin-tool catalog, assembled from domain modules
 // (./builtin-tools/*). SPREAD ORDER IS LOAD-BEARING: catalog key order is
 // the order tools are declared to the model — provider-payload bytes inside
@@ -98,6 +125,7 @@ export const BuiltinTools: z.infer<typeof BuiltinToolsSchema> = {
     ...memoryTools,
     ...composioTools,
     ...appDataTools,
+    fingage_inventory_availability: finGageInventoryAvailabilityTool,
     ...modelTools,
     ...fetchUrlTools,
     ...liveNoteTools,

@@ -206,6 +206,11 @@ export default function App() {
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile>(INITIAL_BUSINESS_PROFILE);
   const [businesses, setBusinesses] = useState<Array<{ id: string; name: string }>>([]);
   const [activeBusinessId, setActiveBusinessId] = useState('default');
+  const [inventoryAvailability, setInventoryAvailability] = useState<IPCChannels['fingage:availabilityLoad']['res']>({
+    location: null,
+    commitments: [],
+  });
+  const [availabilityIssue, setAvailabilityIssue] = useState<string | null>(null);
   const [businessLoaded, setBusinessLoaded] = useState(false);
   const [persistenceStorage, setPersistenceStorage] = useState<'local' | 'postgres'>('local');
   const [persistenceIssue, setPersistenceIssue] = useState<string | null>(null);
@@ -256,6 +261,18 @@ export default function App() {
     }
   };
 
+  const loadInventoryAvailability = async (businessId: string) => {
+    try {
+      const availability = await window.ipc.invoke('fingage:availabilityLoad', { businessId });
+      setInventoryAvailability(availability);
+      setAvailabilityIssue(null);
+    } catch (error) {
+      console.error('[fingage] failed to load inventory availability settings:', error);
+      setInventoryAvailability({ location: null, commitments: [] });
+      setAvailabilityIssue(error instanceof Error ? error.message : 'Inventory availability settings could not be loaded.');
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -293,6 +310,7 @@ export default function App() {
           throw new Error('Initial FinGage records could not be saved.');
         }
       }
+      await loadInventoryAvailability(registry.activeBusinessId);
       if (!cancelled) setBusinessLoaded(true);
     })().catch((error) => {
       console.error('[fingage] failed to load business data:', error);
@@ -359,11 +377,45 @@ export default function App() {
           throw new Error('Initial FinGage records could not be saved.');
         }
       }
+      await loadInventoryAvailability(businessId);
       setBusinessLoaded(true);
     } catch (error) {
       console.error('[fingage] failed to switch business:', error);
       setPersistenceIssue(error instanceof Error ? error.message : 'The selected business could not be loaded.');
       setBusinessLoaded(false);
+    }
+  };
+
+  const handleConfigureAvailability = async (name: string) => {
+    try {
+      const { location } = await window.ipc.invoke('fingage:availabilityConfigure', {
+        businessId: activeBusinessId,
+        name,
+      });
+      setInventoryAvailability((current) => ({ ...current, location }));
+      setAvailabilityIssue(null);
+      addToast('success', `Inventory availability is configured for ${location.name}.`);
+    } catch (error) {
+      console.error('[fingage] failed to configure inventory availability location:', error);
+      throw error;
+    }
+  };
+
+  const handleAvailabilityCommitmentMutation = async (
+    mutation: IPCChannels['fingage:availabilityCommitmentMutate']['req']['mutation'],
+  ) => {
+    try {
+      await window.ipc.invoke('fingage:availabilityCommitmentMutate', {
+        businessId: activeBusinessId,
+        mutation,
+      });
+      const updated = await window.ipc.invoke('fingage:availabilityLoad', { businessId: activeBusinessId });
+      setInventoryAvailability(updated);
+      setAvailabilityIssue(null);
+      addToast('success', 'Inventory commitment updated.');
+    } catch (error) {
+      console.error('[fingage] failed to update inventory commitment:', error);
+      throw error;
     }
   };
 
@@ -612,6 +664,50 @@ export default function App() {
         onTabChange={setActiveTab}
         onOpenUpgradeModal={() => setUpgradePlanModalOpen(true)}
         onOpenIntegrations={() => void window.rowboat.integrations.open()}
+        onOpenSupport={() => {
+          const metrics: Record<string, number | string> = {};
+          if (activeTab === 'overview' || activeTab === 'reports') {
+            Object.assign(metrics, {
+              totalRevenue: operatingStats.totalRevenue,
+              expectedIncome: operatingStats.expectedIncome,
+              expectedExpenses: operatingStats.expectedExpenses,
+              projectedProfit: operatingStats.projectedProfit,
+              lowStockAlertsCount: operatingStats.lowStockAlertsCount,
+            });
+          } else if (activeTab === 'inventory') {
+            Object.assign(metrics, {
+              inventoryItemCount: inventoryItems.length,
+              totalUnitsOnHand: inventoryItems.reduce((total, item) => total + item.inStock, 0),
+              lowStockAlertsCount: lowStockActions.length,
+            });
+          } else if (activeTab === 'income') {
+            Object.assign(metrics, {
+              outstandingInvoiceCount: invoices.filter((invoice) => invoice.status !== 'paid').length,
+              expectedIncome: operatingStats.expectedIncome,
+            });
+          } else if (activeTab === 'expenses') {
+            Object.assign(metrics, {
+              pendingBillCount: bills.filter((bill) => bill.status === 'pending').length,
+              expectedExpenses: operatingStats.expectedExpenses,
+            });
+          } else if (activeTab === 'payroll') {
+            Object.assign(metrics, {
+              employeeCount: employees.length,
+              totalMonthlyPayroll: operatingStats.totalMonthlyPayroll,
+              totalTaxesWithheld: operatingStats.totalTaxesWithheld,
+            });
+          } else {
+            Object.assign(metrics, {
+              businessName: businessProfile.businessName,
+              currency: businessProfile.currency,
+            });
+          }
+          void window.rowboat.support.open({
+            screen: activeTab,
+            businessId: activeBusinessId,
+            metrics,
+          });
+        }}
       />
 
       <div className="w-full max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 pt-5">
@@ -657,11 +753,16 @@ export default function App() {
 
           {activeTab === 'inventory' && (
             <InventoryScreen
+              key={activeBusinessId}
               stats={operatingStats}
               items={inventoryItems}
               alerts={lowStockActions}
               restockOrders={restockOrders}
               movementHistory={inventoryMovements}
+              availability={inventoryAvailability}
+              availabilityIssue={availabilityIssue}
+              onConfigureAvailability={handleConfigureAvailability}
+              onMutateAvailabilityCommitment={handleAvailabilityCommitmentMutation}
               onOpenNewItemModal={() => setNewItemModalOpen(true)}
               onOpenRestockModal={handleRestockClick}
               onReceiveRestockOrder={handleReceiveRestockOrder}

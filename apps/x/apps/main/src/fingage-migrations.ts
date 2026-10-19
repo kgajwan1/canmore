@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 
-export const LATEST_FINGAGE_SCHEMA_VERSION = 7;
+export const LATEST_FINGAGE_SCHEMA_VERSION = 8;
 
 export async function applyFinGageDatabaseMigrations(pool: Pool): Promise<void> {
   const client = await pool.connect();
@@ -200,6 +200,53 @@ export async function applyFinGageDatabaseMigrations(pool: Pool): Promise<void> 
       await client.query(
         'INSERT INTO fingage_schema_migrations (version) VALUES ($1)',
         [7],
+      );
+    }
+
+    const { rowCount: availabilityMigration } = await client.query(
+      'SELECT 1 FROM fingage_schema_migrations WHERE version = $1',
+      [8],
+    );
+    if (availabilityMigration === 0) {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS fingage_inventory_locations (
+          owner_id TEXT NOT NULL,
+          business_id TEXT NOT NULL,
+          id TEXT NOT NULL,
+          name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (owner_id, business_id, id),
+          UNIQUE (owner_id, business_id),
+          FOREIGN KEY (owner_id, business_id)
+            REFERENCES fingage_businesses (owner_id, business_id) ON DELETE CASCADE
+        )
+      `);
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS fingage_inventory_commitments (
+          owner_id TEXT NOT NULL,
+          business_id TEXT NOT NULL,
+          id TEXT NOT NULL,
+          location_id TEXT NOT NULL,
+          item_id TEXT NOT NULL,
+          quantity INTEGER NOT NULL CHECK (quantity > 0),
+          status TEXT NOT NULL CHECK (status IN ('reserved', 'committed')),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (owner_id, business_id, id),
+          FOREIGN KEY (owner_id, business_id)
+            REFERENCES fingage_businesses (owner_id, business_id) ON DELETE CASCADE,
+          FOREIGN KEY (owner_id, business_id, location_id)
+            REFERENCES fingage_inventory_locations (owner_id, business_id, id) ON DELETE CASCADE
+        )
+      `);
+      await client.query(`
+        CREATE INDEX IF NOT EXISTS fingage_inventory_commitments_item_idx
+        ON fingage_inventory_commitments (owner_id, business_id, location_id, item_id, status)
+      `);
+      await client.query(
+        'INSERT INTO fingage_schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING',
+        [8],
       );
     }
 

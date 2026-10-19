@@ -3,6 +3,7 @@ import { Pool, type PoolClient } from 'pg';
 import { ipc } from '@x/shared';
 import type { IPCChannels } from '@x/shared/dist/ipc.js';
 import { applyFinGageInventoryMovement } from './fingage-inventory.js';
+import { applyFinGageAvailabilityMutation, readFinGageAvailability } from './fingage-availability.js';
 import { createFinGageDatabasePool } from './fingage-database-config.js';
 import { LATEST_FINGAGE_SCHEMA_VERSION } from './fingage-migrations.js';
 
@@ -64,6 +65,36 @@ export function isFinGageDatabaseConfigured(): boolean {
 }
 
 type BusinessSnapshot = NonNullable<IPCChannels['fingage:businessLoad']['res']['snapshot']>;
+type InventoryAvailability = IPCChannels['fingage:availabilityLoad']['res'];
+
+async function loadFinGageInventoryAvailability(
+  ownerId: string,
+  businessId: string,
+  client: Pool | PoolClient = getPool(),
+): Promise<InventoryAvailability> {
+  const { rows: locationRows } = await client.query<{ id: string; name: string }>(
+    `SELECT id, name FROM fingage_inventory_locations
+     WHERE owner_id = $1 AND business_id = $2`,
+    [ownerId, businessId],
+  );
+  const location = locationRows[0] ? { id: locationRows[0].id, name: locationRows[0].name } : null;
+  if (!location) return { location: null, commitments: [] };
+  const { rows } = await client.query<{
+    id: string;
+    item_id: string;
+    quantity: number;
+    status: 'reserved' | 'committed';
+  }>(
+    `SELECT id, item_id, quantity, status FROM fingage_inventory_commitments
+     WHERE owner_id = $1 AND business_id = $2 AND location_id = $3
+     ORDER BY created_at, id`,
+    [ownerId, businessId, location.id],
+  );
+  return ipc.ipcSchemas['fingage:availabilityLoad'].res.parse({
+    location,
+    commitments: rows.map(({ item_id, ...record }) => ({ ...record, itemId: item_id })),
+  });
+}
 
 const recordCollections = [
   { snapshotKey: 'inventoryItems', entity: 'products' },
@@ -503,6 +534,152 @@ export async function commitFinGageInventoryMovement(
       client.release();
     }
   });
+}
+
+export async function loadFinGageAvailability(
+  ownerId: string,
+  businessId: string,
+): Promise<InventoryAvailability> {
+  await ensureMigrations();
+  const { rows } = await getPool().query(
+    'SELECT 1 FROM fingage_businesses WHERE owner_id = $1 AND business_id = $2',
+    [ownerId, businessId],
+  );
+  if (rows.length === 0) throw new Error('The selected business is not available for this account.');
+  return loadFinGageInventoryAvailability(ownerId, businessId);
+}
+
+export async function configureFinGageAvailabilityLocation(
+  ownerId: string,
+  businessId: string,
+  name: string,
+): Promise<NonNullable<InventoryAvailability['location']>> {
+  await ensureMigrations();
+  return serializeDatabaseWrite(async () => {
+    const client = await getPool().connect();
+    try {
+      await client.query('BEGIN');
+      const { rowCount } = await client.query(
+        `SELECT 1 FROM fingage_businesses
+         WHERE owner_id = $1 AND business_id = $2 FOR UPDATE`,
+        [ownerId, businessId],
+      );
+      if (!rowCount) throw new Error('The selected business is not available for this account.');
+
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT id FROM fingage_inventory_locations
+         WHERE owner_id = $1 AND business_id = $2 FOR UPDATE`,
+        [ownerId, businessId],
+      );
+      const location = rows[0]
+        ? { id: rows[0].id, name }
+        : { id: randomUUID(), name };
+      await client.query(
+        `INSERT INTO fingage_inventory_locations (owner_id, business_id, id, name)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (owner_id, business_id)
+         DO UPDATE SET name = EXCLUDED.name, updated_at = now()`,
+        [ownerId, businessId, location.id, location.name],
+      );
+      await client.query('COMMIT');
+      return location;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
+}
+
+export async function mutateFinGageAvailabilityCommitment(
+  ownerId: string,
+  businessId: string,
+  mutation: IPCChannels['fingage:availabilityCommitmentMutate']['req']['mutation'],
+): Promise<void> {
+  await ensureMigrations();
+  const validated = ipc.ipcSchemas['fingage:availabilityCommitmentMutate'].req.shape.mutation.parse(mutation);
+  await serializeDatabaseWrite(async () => {
+    const client = await getPool().connect();
+    try {
+      await client.query('BEGIN');
+      const { rowCount } = await client.query(
+        `SELECT 1 FROM fingage_businesses
+         WHERE owner_id = $1 AND business_id = $2 FOR UPDATE`,
+        [ownerId, businessId],
+      );
+      if (!rowCount) throw new Error('The selected business is not available for this account.');
+      const snapshot = await loadNormalizedBusinessSnapshot(client, ownerId, businessId);
+      if (!snapshot) throw new Error('FinGage inventory records are not available.');
+      const availability = await loadFinGageInventoryAvailability(ownerId, businessId, client);
+      applyFinGageAvailabilityMutation(availability, snapshot.inventoryItems, validated);
+
+      if (validated.action === 'delete') {
+        const { rowCount: deleted } = await client.query(
+          `DELETE FROM fingage_inventory_commitments
+           WHERE owner_id = $1 AND business_id = $2 AND id = $3`,
+          [ownerId, businessId, validated.id],
+        );
+        if (!deleted) throw new Error(`Inventory commitment ${validated.id} does not exist.`);
+      } else if (validated.action === 'create') {
+        await client.query(
+          `INSERT INTO fingage_inventory_commitments
+             (owner_id, business_id, id, location_id, item_id, quantity, status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            ownerId, businessId, validated.record.id, availability.location!.id,
+            validated.record.itemId, validated.record.quantity, validated.record.status,
+          ],
+        );
+      } else {
+        const { rowCount: updatedCount } = await client.query(
+          `UPDATE fingage_inventory_commitments
+           SET item_id = $4, quantity = $5, status = $6, updated_at = now()
+           WHERE owner_id = $1 AND business_id = $2 AND id = $3`,
+          [
+            ownerId, businessId, validated.record.id, validated.record.itemId,
+            validated.record.quantity, validated.record.status,
+          ],
+        );
+        if (!updatedCount) throw new Error(`Inventory commitment ${validated.record.id} does not exist.`);
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
+}
+
+export async function readFinGageInventoryAvailability(
+  ownerId: string,
+  businessId: string,
+  locationId: string,
+  query: string,
+): Promise<IPCChannels['fingage:availabilityRead']['res']> {
+  await ensureMigrations();
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const { rowCount } = await client.query(
+      'SELECT 1 FROM fingage_businesses WHERE owner_id = $1 AND business_id = $2',
+      [ownerId, businessId],
+    );
+    if (!rowCount) throw new Error('The selected business is not available for this account.');
+    const snapshot = await loadNormalizedBusinessSnapshot(client, ownerId, businessId);
+    if (!snapshot) throw new Error('FinGage inventory records are not available.');
+    const availability = await loadFinGageInventoryAvailability(ownerId, businessId, client);
+    const result = readFinGageAvailability(availability, snapshot.inventoryItems, locationId, query);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function closeFinGageDatabase(): Promise<void> {

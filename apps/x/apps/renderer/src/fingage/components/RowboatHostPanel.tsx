@@ -1,6 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { CalendarDays, CircleAlert, CircleHelp, Mail, Plug, Server, X } from 'lucide-react';
 import { rowboatHost } from '@x/shared';
+
+const RowboatSupportAssistant = lazy(async () => {
+  const module = await import('./RowboatSupportAssistant');
+  return { default: module.RowboatSupportAssistant };
+});
 
 const ConnectedAccountsSettings = lazy(async () => {
   const module = await import('@/components/settings/connected-accounts-settings');
@@ -52,6 +57,11 @@ const panelDetails: Record<rowboatHost.RowboatHostAction, { title: string; descr
 
 export function RowboatHostPanel() {
   const [event, setEvent] = useState<rowboatHost.RowboatHostEvent | null>(null);
+  const [supportSessions, setSupportSessions] = useState<ReadonlyMap<string | undefined, string>>(() => new Map());
+  const supportBusinessId = event?.context?.businessId;
+  const rememberSupportSession = useCallback((sessionId: string) => {
+    setSupportSessions((current) => new Map(current).set(supportBusinessId, sessionId));
+  }, [supportBusinessId]);
 
   useEffect(() => {
     const handleHostAction = (nativeEvent: Event) => {
@@ -83,10 +93,11 @@ export function RowboatHostPanel() {
 
   const details = panelDetails[event.action];
   const Icon = event.error ? CircleAlert : details.icon;
+  const isSupportAction = event.action === 'support:open' || event.action === 'support:send';
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/30" role="presentation">
-      <section role="region" aria-label={details.title} className="h-full w-full max-w-md border-l border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
+      <section role="region" aria-label={details.title} className="flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className={`flex size-10 items-center justify-center rounded-lg ${event.error ? 'bg-rose-50 text-rose-600' : 'bg-indigo-50 text-indigo-600'}`}>
@@ -141,13 +152,25 @@ export function RowboatHostPanel() {
           </div>
         )}
 
-        {event.message && (
+        {event.message && !isSupportAction && (
           <div className="mt-8 border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
             {event.message}
           </div>
         )}
 
-        {event.context && (
+        {isSupportAction && !event.error && (
+          <Suspense fallback={<div className="mt-5 text-sm text-slate-500" role="status">Loading support assistant…</div>}>
+            <RowboatSupportAssistant
+              key={supportBusinessId ?? ''}
+              context={event.context ?? { screen: 'FinGage' }}
+              initialMessage={event.action === 'support:send' ? event.message : undefined}
+              sessionId={supportSessions.get(supportBusinessId) ?? null}
+              onSessionCreated={rememberSupportSession}
+            />
+          </Suspense>
+        )}
+
+        {event.context && !isSupportAction && (
           <dl className="mt-8 space-y-3 border-t border-slate-100 pt-6 text-sm">
             <div className="flex justify-between gap-4"><dt className="text-slate-500">Current screen</dt><dd className="font-semibold text-slate-900">{event.context.screen}</dd></div>
             {event.context.recordType && <div className="flex justify-between gap-4"><dt className="text-slate-500">Selected record</dt><dd className="font-semibold text-slate-900">{event.context.recordType}</dd></div>}

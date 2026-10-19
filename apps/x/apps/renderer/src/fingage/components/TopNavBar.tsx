@@ -14,7 +14,8 @@ import {
   ShieldCheck,
   ExternalLink,
   Plug,
-  Sparkles
+  Sparkles,
+  MessageCircle,
 } from 'lucide-react';
 import { useTheme } from '@/contexts/theme-context';
 import canmoreDarkMark from '../assets/canmore-three-sisters-mark-dark.svg';
@@ -26,6 +27,7 @@ interface TopNavBarProps {
   onTabChange: (tab: TabType) => void;
   onOpenUpgradeModal: () => void;
   onOpenIntegrations: () => void;
+  onOpenSupport: () => void;
 }
 
 export const TopNavBar: React.FC<TopNavBarProps> = ({
@@ -33,6 +35,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
   onTabChange,
   onOpenUpgradeModal,
   onOpenIntegrations,
+  onOpenSupport,
 }) => {
   const { resolvedTheme } = useTheme();
   const [searchQuery, setSearchQuery] = useState('');
@@ -138,6 +141,15 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
 
           {/* Action icons & Profile */}
           <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
+            <button
+              type="button"
+              onClick={onOpenSupport}
+              aria-label="Ask FinGage Support"
+              className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 active:scale-95 transition-all"
+            >
+              <MessageCircle size={16} />
+              <span className="hidden lg:inline">Ask FinGage</span>
+            </button>
             {/* Notifications Dropdown */}
             <div className="relative" ref={notifRef}>
               <button
