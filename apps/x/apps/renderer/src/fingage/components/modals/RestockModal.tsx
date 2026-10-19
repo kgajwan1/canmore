@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { LowStockActionItem } from '../../types';
-import { X, ShoppingCart, Truck } from 'lucide-react';
+import { X, ShoppingCart, Truck, Mail } from 'lucide-react';
 
 interface RestockModalProps {
   item: LowStockActionItem | null;
@@ -13,6 +13,34 @@ interface RestockModalProps {
   ) => void;
 }
 
+function buildSupplierRestockDraft(item: LowStockActionItem, quantity: number, shippingMethod: 'Standard Ground' | 'Expedited Freight') {
+  const supplierLabel = item.supplier?.trim();
+  const to = supplierLabel && supplierLabel.includes('@') ? supplierLabel : undefined;
+  const subject = `Reorder request: ${item.name} (${item.sku})`;
+  const bodyText = [
+    `Hi ${supplierLabel || 'Supplier'},`,
+    '',
+    `Please prepare a restock for ${item.name} (${item.sku}).`,
+    `Requested quantity: ${quantity} units`,
+    `Shipping priority: ${shippingMethod}`,
+    `Estimated purchase cost: $${(quantity * item.unitCost).toFixed(2)}`,
+    `Current on-hand: ${item.inStock} units`,
+    `Suggested reorder threshold: ${item.threshold} units`,
+    '',
+    'Please confirm availability, lead time, and any additional shipping notes.',
+    '',
+    'Thanks,',
+    'Northwind Studio',
+  ].join('\n');
+
+  return {
+    to,
+    subject,
+    bodyHtml: `<p>Hi ${supplierLabel || 'Supplier'},</p><p>Please prepare a restock for <strong>${item.name}</strong> (${item.sku}).</p><ul><li>Requested quantity: ${quantity} units</li><li>Shipping priority: ${shippingMethod}</li><li>Estimated purchase cost: $${(quantity * item.unitCost).toFixed(2)}</li><li>Current on-hand: ${item.inStock} units</li><li>Suggested reorder threshold: ${item.threshold} units</li></ul><p>Please confirm availability, lead time, and any additional shipping notes.</p><p>Thanks,<br/>Northwind Studio</p>`,
+    bodyText,
+  };
+}
+
 export const RestockModal: React.FC<RestockModalProps> = ({
   item,
   isOpen,
@@ -21,6 +49,7 @@ export const RestockModal: React.FC<RestockModalProps> = ({
 }) => {
   const [quantity, setQuantity] = useState<number>(item?.suggestedReorder || 25);
   const [shippingMethod, setShippingMethod] = useState<'Standard Ground' | 'Expedited Freight'>('Standard Ground');
+  const [draftState, setDraftState] = useState<{ status: 'idle' | 'saving' | 'saved' | 'error'; message?: string }>({ status: 'idle' });
 
   if (!isOpen || !item) return null;
 
@@ -30,6 +59,45 @@ export const RestockModal: React.FC<RestockModalProps> = ({
     e.preventDefault();
     onConfirmRestock(item, quantity, shippingMethod);
     onClose();
+  };
+
+  const handleCreateSupplierDraft = async () => {
+    if (!window.ipc?.invoke) {
+      setDraftState({ status: 'error', message: 'Email drafting is unavailable in this environment.' });
+      return;
+    }
+
+    const payload = buildSupplierRestockDraft(item, quantity, shippingMethod);
+    setDraftState({ status: 'saving', message: 'Creating a reviewable supplier draft…' });
+
+    try {
+      const connection = await window.ipc.invoke('gmail:getConnectionStatus', {});
+      if (!connection.connected) {
+        setDraftState({
+          status: 'error',
+          message: 'Connect a Gmail or Outlook account before saving a supplier draft.',
+        });
+        return;
+      }
+
+      const result = await window.ipc.invoke('gmail:saveDraft', {
+        ...payload,
+        subject: payload.subject,
+      });
+      if (result.error) {
+        throw new Error(result.error);
+      }
+
+      setDraftState({
+        status: 'saved',
+        message: 'Supplier draft saved in your mailbox. Review and send it explicitly from the email client.',
+      });
+    } catch (error) {
+      setDraftState({
+        status: 'error',
+        message: error instanceof Error ? error.message : 'The supplier email draft could not be created.',
+      });
+    }
   };
 
   return (
@@ -122,6 +190,27 @@ export const RestockModal: React.FC<RestockModalProps> = ({
             <span className="font-bold text-base text-slate-900 tabular-nums">
               ${totalCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}
             </span>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+            <div className="flex items-center gap-2 font-semibold text-slate-700">
+              <Mail size={14} className="text-indigo-600" />
+              <span>Supplier email Draft</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => { void handleCreateSupplierDraft(); }}
+              disabled={draftState.status === 'saving'}
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-2.5 font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Mail size={14} />
+              <span>{draftState.status === 'saving' ? 'Creating draft…' : 'Create supplier email draft'}</span>
+            </button>
+            {draftState.message && (
+              <p className={`mt-2 text-[11px] ${draftState.status === 'error' ? 'text-rose-600' : 'text-emerald-700'}`}>
+                {draftState.message}
+              </p>
+            )}
           </div>
 
           <div className="flex gap-3 pt-2">

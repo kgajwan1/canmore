@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render as testingRender, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render as testingRender, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@/contexts/theme-context';
 import App from './App';
-import type { InventoryMovement } from './types';
+import { RestockModal } from './components/modals/RestockModal';
+import type { InventoryMovement, LowStockActionItem } from './types';
 import type { IPCChannels } from '@x/shared/dist/ipc.js';
 
 type TestSnapshot = NonNullable<IPCChannels['fingage:businessLoad']['res']['snapshot']>;
@@ -171,6 +172,11 @@ describe('FinGage persisted business data', () => {
               : {}),
           };
         }
+        if (channel === 'gmail:getConnectionStatus') return { connected: true, hasRequiredScope: true, missingScopes: [], email: 'account@northwind.example' };
+        if (channel === 'gmail:saveDraft') {
+          const payload = args as { subject: string; bodyText: string; to?: string };
+          return { draftId: `draft-${payload.subject.toLowerCase().replace(/\s+/g, '-')}`, error: undefined };
+        }
         throw new Error(`Unhandled IPC call: ${channel}`);
       });
     window.ipc = {
@@ -178,6 +184,45 @@ describe('FinGage persisted business data', () => {
       on: vi.fn(() => () => undefined),
       send: vi.fn(),
     } as unknown as typeof window.ipc;
+  });
+
+  it('creates a reviewable supplier draft before the user sends it', async () => {
+    const item: LowStockActionItem = {
+      id: 'alert-1',
+      name: 'Notebook',
+      sku: 'NOTE-1',
+      inStock: 3,
+      threshold: 5,
+      severity: 'low',
+      category: 'Office Supplies',
+      unitCost: 8,
+      supplier: 'orders@northwind.example',
+      suggestedReorder: 20,
+    };
+
+    render(
+      <RestockModal
+        item={item}
+        isOpen
+        onClose={() => undefined}
+        onConfirmRestock={() => undefined}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /create supplier email draft/i }));
+
+    await waitFor(() => {
+      expect(window.ipc.invoke).toHaveBeenCalledWith('gmail:getConnectionStatus', {});
+    });
+
+    await waitFor(() => {
+      const call = (window.ipc.invoke as ReturnType<typeof vi.fn>).mock.calls.find(([channel]) => channel === 'gmail:saveDraft');
+      expect(call).toBeDefined();
+      expect(call?.[1]).toEqual(expect.objectContaining({
+        subject: expect.stringContaining('Notebook'),
+        bodyText: expect.stringContaining('Requested quantity: 20 units'),
+      }));
+    });
   });
 
   it('hydrates employee and tax deadline records from the persisted business snapshot', async () => {
