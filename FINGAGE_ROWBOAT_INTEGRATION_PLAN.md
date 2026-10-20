@@ -194,6 +194,10 @@ interface RowboatApi {
 3. Define connector-specific import and review flows. Label external data with its source and retrieval time; persist only user-approved imports through the Task 4A domain API, without adding connector fields to the core data schema.
 4. Add an Email supplier action that creates an editable Rowboat draft containing supplier, SKU, item name, requested quantity, and purchase-order context. Sending requires explicit user confirmation.
 
+**Optional bonus (non-blocking):**
+
+- [ ] Support simultaneous native Google/Gmail and Microsoft Outlook connections. Scope inbox caches and contact indexes by provider/account, and add explicit account selection for email/calendar reads and supplier drafts. Preserve existing single-account behavior and require explicit sender confirmation before external actions. This is not required to complete Task 5 or ship the MVP; native email connections currently allow only one provider at a time.
+
 **Acceptance criteria:**
 
 - Users can open integration settings from FinGage and connect or disconnect supported services using Rowboat's existing secure flows.
@@ -202,7 +206,7 @@ interface RowboatApi {
 - Supplier email drafts contain the relevant restock context, remain editable, and are never sent without explicit confirmation.
 - Unsupported providers are clearly identified instead of being presented as working controls.
 
-**Implementation progress:** FinGage exposes Rowboat's Connected Accounts and MCP settings. The restock review creates an editable Gmail/Outlook provider draft with supplier, SKU, item name, requested quantity, shipping priority, and purchase estimate; sending remains a separate user action in the mail client. Connector-specific import and review flows are not implemented yet.
+**Implementation progress:** FinGage exposes Rowboat's Connected Accounts and MCP settings. Connection settings now use an opaque dark surface with light text, independently of the surrounding app theme; the shared semantic theme stylesheet is loaded by both the Canmore renderer and legacy Rowboat shell. The restock review creates an editable Gmail/Outlook provider draft with supplier, SKU, item name, requested quantity, shipping priority, and purchase estimate; sending remains a separate user action in the mail client. Connector-specific import and review flows are not implemented yet. Simultaneous native Google and Outlook connections remain the optional bonus above, not a delivery blocker.
 
 **Status:** In progress (integration settings and supplier email draft implemented; connector import/review remains pending).
 
@@ -210,13 +214,16 @@ interface RowboatApi {
 
 ### 6. Add the Contextual Support Assistant
 
-**Goal:** Make Rowboat chat available through a FinGage support button.
+**Goal:** Make Rowboat chat available through the Canmore Support panel.
 
 **Work:**
 
 - [x] Add a persistent support button to the FinGage shell and open the existing Rowboat session/chat runtime in a panel.
-- [x] Attach current screen, business ID, and relevant screen metrics as session context. Selected-record and date-range context remain future work where those values are available in the UI.
-- [ ] Add approval flows before exposing any action that changes business data or contacts an external service. The current support agent has no such tools.
+- [x] Use Canmore Support branding for the panel header, agent identity, new session titles, and message composer; keep the support-panel backdrop transparent.
+- [x] Lazy-load the support runtime so it does not initialize IPC-dependent chat modules during shell import.
+- [x] Attach current screen, business ID, and relevant screen metrics as session context.
+- [ ] Wire selected-record and date-range context where those values are available in the UI.
+- [ ] Add approval flows before exposing any action that changes business data or contacts an external service. Deferred while support is read-only; no mutation or external-action tools are currently exposed.
 - [x] Add read-only push-to-talk voice support using OpenAI transcription and speech APIs. The first release answers for one configured inventory location.
 - [x] Expose availability only through a narrow, validated tool. The main process scopes reads to the registered session's owner/business and the configured location; credentials and unrestricted database access are not exposed to the model or renderer. Local mode reads the corresponding user-scoped sidecar.
 - [x] Persist per-business location and reserved/committed quantity records in feature-specific storage without expanding Task 4A's base business-record schema.
@@ -239,7 +246,9 @@ interface RowboatApi {
 
 **Implementation progress:** The persistent FinGage support action opens a Rowboat-backed session and supplies the current screen, business ID, and screen-relevant metrics. Its inline agent exposes only the validated, read-only inventory-availability tool; each session is mapped to an owner/business scope before lookup, and the location ID is explicit in the read contract. Inventory provides per-business location configuration and reserved/committed quantity management, persisted in the local sidecar or feature-specific PostgreSQL tables created by migration 8. Availability uses persisted on-hand stock minus reservations and commitments, with explicit ambiguity and missing-location results. Push-to-talk uses OpenAI transcription and speech endpoints in the main process, resolving the configured OpenAI key there; recognized questions use the same Rowboat session and assistant replies are spoken back. Selected-record/date-range context is not yet wired. No mutation or external-action tools are exposed, so approval flows are not enabled; any future action tool must add explicit approval before it is exposed.
 
-**Status:** In progress — read-only support, scoped availability, and voice are implemented; selected-record/date-range context and approval flows remain.
+**Validation (2026-10-19):** Migration 8 was applied and versions 1–8 confirmed on the configured PostgreSQL database; business records loaded and typed support responded in Electron. The renderer production build and typecheck pass, along with 31 focused application, support, navigation, and settings tests. Browser verification confirmed opaque settings, light text, and unchanged surrounding theme; the connector click path was checked with mocked IPC, not live OAuth. Voice transcription/playback has regression coverage but still needs a live end-to-end acceptance check.
+
+**Status:** In progress — read-only support, scoped availability, voice implementation, and Canmore branding are delivered. Selected-record/date-range context and live voice acceptance remain; approval flows must precede any future action-capable tools.
 
 ### 7. Add the Browser Controller Surface
 

@@ -40,7 +40,7 @@ describe('TopNavBar', () => {
       </ThemeProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ask FinGage Support' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Canmore' }));
     expect(onOpenSupport).toHaveBeenCalledOnce();
   });
 });

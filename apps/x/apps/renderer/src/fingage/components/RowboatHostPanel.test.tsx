@@ -53,10 +53,11 @@ describe('RowboatHostPanel', () => {
     render(<RowboatHostPanel />);
     await openSupport();
 
-    expect(screen.getByRole('region', { name: 'Rowboat Support' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Canmore Support' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Canmore Support' })).toBeInTheDocument();
     expect(screen.getByText('Support chat for inventory')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close Rowboat panel' }));
-    expect(screen.queryByRole('region', { name: 'Rowboat Support' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Canmore Support' })).not.toBeInTheDocument();
   });
 
   it('keeps a separate support session for each business and resumes it on return', async () => {

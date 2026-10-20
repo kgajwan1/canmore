@@ -19,12 +19,12 @@ const SettingsDialog = lazy(async () => {
 
 const panelDetails: Record<rowboatHost.RowboatHostAction, { title: string; description: string; icon: typeof CircleHelp }> = {
   'support:open': {
-    title: 'Rowboat Support',
+    title: 'Canmore Support',
     description: 'Ask about the business data visible in this workspace.',
     icon: CircleHelp,
   },
   'support:send': {
-    title: 'Rowboat Support',
+    title: 'Canmore Support',
     description: 'Your message is ready for the support assistant.',
     icon: CircleHelp,
   },
@@ -96,7 +96,7 @@ export function RowboatHostPanel() {
   const isSupportAction = event.action === 'support:open' || event.action === 'support:send';
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/90" role="presentation">
+    <div className="fixed inset-0 z-50 flex justify-end bg-transparent" role="presentation">
       <section role="region" aria-label={details.title} className="flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">

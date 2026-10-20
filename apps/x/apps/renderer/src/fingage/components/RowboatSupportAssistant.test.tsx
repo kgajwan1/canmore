@@ -131,7 +131,7 @@ describe('RowboatSupportAssistant', () => {
       />,
     );
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Message FinGage Support' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message Canmore Support' }), {
       target: { value: 'Which items are low?' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
@@ -139,8 +139,11 @@ describe('RowboatSupportAssistant', () => {
     await waitFor(() => expect(sendOrQueueMessage).toHaveBeenCalledOnce());
     const [message, config] = sendOrQueueMessage.mock.calls[0];
     expect(message).toEqual({ role: 'user', content: 'Which items are low?' });
+    expect(config.agent.inline.name).toBe('Canmore Support');
     expect(config.agent.inline.tools).toEqual(['fingage_inventory_availability']);
+    expect(config.agent.inline.instructions).toContain('embedded in Canmore');
     expect(config.agent.inline.instructions).toContain(JSON.stringify(context));
+    expect(screen.getByPlaceholderText('Ask about this Canmore view…')).toBeInTheDocument();
     expect(config.useCase).toBe('copilot_chat');
     expect(screen.getByText(/Read-only support/)).toBeInTheDocument();
   });
