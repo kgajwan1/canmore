@@ -71,6 +71,10 @@ export function applyFinGageInventoryMovement(
     throw new Error(`No inventory item matched barcode or SKU "${command.barcode}".`);
   }
 
+  if (command.expectedOnHand !== undefined && command.expectedOnHand !== item.inStock) {
+    throw new Error('The stock count changed since this edit was opened. Reload inventory and review the new count before saving.');
+  }
+
   const quantityDelta = command.action === 'adjust'
     ? command.quantity
     : command.action === 'receive'

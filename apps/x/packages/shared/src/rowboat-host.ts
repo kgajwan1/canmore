@@ -13,6 +13,28 @@ export const FinGageSupportContextSchema = z.object({
   metrics: z.record(z.string(), z.union([z.number(), z.string()])).optional(),
 }).strict();
 
+export const FinGageSupportAvailabilityRequestSchema = z.object({
+  sessionId: z.string().min(1),
+  query: z.string().trim().min(1).max(200),
+}).strict();
+
+export const FinGageBusinessContextQuerySchema = z.object({
+  entity: z.enum([
+    'overview', 'profile', 'stats', 'inventoryItems', 'inventoryMovements',
+    'lowStockActions', 'restockOrders', 'invoices', 'bills', 'employees',
+    'deadlines', 'inventoryCommitments',
+  ]),
+  query: z.string().trim().max(200).default(''),
+  offset: z.number().int().nonnegative().default(0),
+  limit: z.number().int().min(1).max(50).default(20),
+}).strict();
+
+export const FinGageSupportBusinessContextRequestSchema = FinGageBusinessContextQuerySchema.extend({
+  sessionId: z.string().min(1),
+});
+
+export type FinGageBusinessContextQuery = z.infer<typeof FinGageBusinessContextQuerySchema>;
+
 export const RowboatHostActionSchema = z.enum([
   'support:open',
   'support:send',

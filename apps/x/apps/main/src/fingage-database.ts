@@ -220,6 +220,45 @@ type InventoryMovementRow = {
   actor_user_id: string;
 };
 
+function inventoryMovementRecord(movement: InventoryMovementRow) {
+  return {
+    id: movement.id,
+    itemId: movement.item_id,
+    itemName: movement.item_name,
+    sku: movement.sku,
+    barcode: movement.barcode,
+    quantityDelta: movement.quantity_delta,
+    action: movement.action,
+    reason: movement.reason,
+    occurredAt: movement.occurred_at.toISOString(),
+    ownerId: movement.owner_id,
+    businessId: movement.business_id,
+    actorUserId: movement.actor_user_id,
+  };
+}
+
+export async function readFinGageBusinessSnapshot(ownerId: string, businessId: string): Promise<BusinessSnapshot | null> {
+  await ensureMigrations();
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const { rowCount } = await client.query(
+      'SELECT 1 FROM fingage_businesses WHERE owner_id = $1 AND business_id = $2',
+      [ownerId, businessId],
+    );
+    if (!rowCount) throw new Error('The selected business is not available for this account.');
+    const snapshot = await loadNormalizedBusinessSnapshot(client, ownerId, businessId);
+    const movements = snapshot ? await loadInventoryMovements(ownerId, businessId, client) : [];
+    await client.query('COMMIT');
+    return snapshot ? { ...snapshot, inventoryMovements: movements.map(inventoryMovementRecord) } : null;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function listFinGageBusinesses(ownerId: string): Promise<Array<{ id: string; name: string }>> {
   await ensureMigrations();
   await getPool().query(
@@ -273,20 +312,7 @@ export async function loadFinGageBusinessSnapshot(
   }
 
   const movementRows = await loadInventoryMovements(ownerId, businessId);
-  const inventoryMovements = movementRows.map((movement) => ({
-    id: movement.id,
-    itemId: movement.item_id,
-    itemName: movement.item_name,
-    sku: movement.sku,
-    barcode: movement.barcode,
-    quantityDelta: movement.quantity_delta,
-    action: movement.action,
-    reason: movement.reason,
-    occurredAt: movement.occurred_at.toISOString(),
-    ownerId: movement.owner_id,
-    businessId: movement.business_id,
-    actorUserId: movement.actor_user_id,
-  }));
+  const inventoryMovements = movementRows.map(inventoryMovementRecord);
   return { ...snapshot, inventoryMovements };
 }
 

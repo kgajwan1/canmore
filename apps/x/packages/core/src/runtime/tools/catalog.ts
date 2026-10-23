@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FinGageBusinessContextQuerySchema, type FinGageBusinessContextQuery } from "@x/shared/dist/rowboat-host.js";
 import { resolveSkill, availableSkills, skillToolNames, setBuiltinToolsSkillTools } from "../assembly/skills/index.js";
 import { COPILOT_BASE_TOOLS } from "../assembly/copilot/base-tools.js";
 import { builtinToolDescriptor } from "./descriptors.js";
@@ -42,9 +43,31 @@ export function setFinGageAvailabilityReader(reader: FinGageAvailabilityReader):
     finGageAvailabilityReader = reader;
 }
 
+type FinGageBusinessContextReader = (sessionId: string, input: FinGageBusinessContextQuery) => Promise<unknown>;
+let finGageBusinessContextReader: FinGageBusinessContextReader | undefined;
+
+export function setFinGageBusinessContextReader(reader: FinGageBusinessContextReader): void {
+    finGageBusinessContextReader = reader;
+}
+
+const finGageBusinessContextTool = {
+    permission: "none" as const,
+    description: "Read saved records from the active FinGage business, not screen metrics. Use overview to discover business summaries and record counts; inventoryItems to find products by common name, description, or SKU; invoices, bills, employees (payroll), deadlines, lowStockActions, restockOrders, inventoryMovements, inventoryCommitments, profile, or stats for other facts. Query terms match record values in any order. Results are paginated: follow nextOffset while hasMore before computing totals. Bank accounts and tax identifiers are omitted. Read-only; never accepts SQL or a different business scope.",
+    inputSchema: FinGageBusinessContextQuerySchema,
+    execute: async (input: FinGageBusinessContextQuery, context?: ToolContext) => {
+        if (!context?.sessionId) {
+            return { error: "Business records are available only in an active FinGage support session." };
+        }
+        if (!finGageBusinessContextReader) {
+            return { error: "FinGage business context is not configured in this session." };
+        }
+        return finGageBusinessContextReader(context.sessionId, FinGageBusinessContextQuerySchema.parse(input));
+    },
+};
+
 const finGageInventoryAvailabilityTool = {
     permission: "none" as const,
-    description: "Read on-hand, reserved, committed, and available quantity for one FinGage inventory item in the active business location. Read-only; use only for stock availability questions.",
+    description: "Look up live stock by common product name (such as A4 paper) or SKU in the active FinGage business. A SKU is not required. Returns onHand, reserved, committed, and available; without a configured location, saved onHand is still returned but reserved, committed, and available are null (unknown). Use fingage_business_context with entity inventoryItems to discover product names if needed. Read-only; never guess stock or available-to-promise quantities.",
     inputSchema: z.object({
         query: z.string().trim().min(1).max(200).describe("Exact SKU or item name, or a distinctive part of the item name"),
     }),
@@ -145,6 +168,7 @@ export const BuiltinTools: z.infer<typeof BuiltinToolsSchema> = {
     ...imageTools,
     ...spacesTools,
     ...whiteboardTools,
+    fingage_business_context: finGageBusinessContextTool,
 
     [SPAWN_AGENT_TOOL_NAME]: {
         permission: "none",

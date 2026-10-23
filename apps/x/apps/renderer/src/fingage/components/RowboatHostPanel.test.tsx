@@ -60,6 +60,32 @@ describe('RowboatHostPanel', () => {
     expect(screen.queryByRole('region', { name: 'Canmore Support' })).not.toBeInTheDocument();
   });
 
+  it('keeps the support panel interactive without blocking workspace navigation', async () => {
+    const onInventoryClick = vi.fn();
+    render(
+      <>
+        <button onClick={onInventoryClick}>Inventory</button>
+        <RowboatHostPanel />
+      </>,
+    );
+    await openSupport('business-a', 'overview');
+    act(() => sessionCallbacks.get('business-a')?.('session-a'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Support draft' }), {
+      target: { value: 'Help me configure inventory' },
+    });
+
+    const panel = screen.getByRole('region', { name: 'Canmore Support' });
+    expect(panel.parentElement).toHaveClass('pointer-events-none');
+    expect(panel).toHaveClass('pointer-events-auto');
+    fireEvent.click(screen.getByRole('button', { name: 'Inventory' }));
+    expect(onInventoryClick).toHaveBeenCalledOnce();
+    expect(panel).toBeInTheDocument();
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('session-a');
+    expect(screen.getByRole('textbox', { name: 'Support draft' })).toHaveValue('Help me configure inventory');
+    fireEvent.click(screen.getByRole('button', { name: 'Close Rowboat panel' }));
+    expect(screen.queryByRole('region', { name: 'Canmore Support' })).not.toBeInTheDocument();
+  });
+
   it('keeps a separate support session for each business and resumes it on return', async () => {
     render(<RowboatHostPanel />);
     await openSupport('business-a');

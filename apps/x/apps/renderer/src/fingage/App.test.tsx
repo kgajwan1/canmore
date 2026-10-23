@@ -486,6 +486,51 @@ describe('FinGage persisted business data', () => {
     expect(reloadedApp.getByText('-7')).toBeInTheDocument();
   });
 
+  it.each([
+    ['Add units', 'receive', 3, 13, 3],
+    ['Remove units', 'remove', 4, 6, -4],
+    ['Edit quantity', 'adjust', 8, 8, -2],
+    ['Edit quantity', 'adjust', 12, 12, 2],
+    ['Edit quantity', 'adjust', 0, 0, -10],
+  ])('persists %s from the item dropdown with an audit movement', async (label, action, quantity, nextStock, quantityDelta) => {
+    const app = render(<App />);
+    await waitFor(() => {
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:businessLoad', { businessId: 'default' });
+    });
+    fireEvent.click(app.getAllByRole('button', { name: /^Inventory/ })[0]);
+    fireEvent.keyDown(await app.findByRole('button', { name: 'Actions for Notebook' }), { key: 'ArrowDown' });
+    fireEvent.click(await app.findByRole('menuitem', { name: label }));
+    const settingStockCount = label === 'Edit quantity';
+    fireEvent.change(app.getByLabelText(settingStockCount ? 'New stock count' : 'Quantity'), { target: { value: String(quantity) } });
+    fireEvent.change(app.getByLabelText('Reason / reference'), { target: { value: 'Ledger item adjustment' } });
+    fireEvent.click(app.getByRole('button', { name: 'Review movement' }));
+    expect(window.ipc.invoke).not.toHaveBeenCalledWith('fingage:inventoryMovementCommit', expect.anything());
+    fireEvent.click(app.getByRole('button', {
+      name: settingStockCount ? `Confirm stock count ${quantity}` : `Confirm ${action} ${Math.abs(quantity)} unit(s)`,
+    }));
+
+    await waitFor(() => {
+      expect(window.ipc.invoke).toHaveBeenCalledWith('fingage:inventoryMovementCommit', {
+        businessId: 'default',
+        barcode: '000000000001',
+        action,
+        quantity: settingStockCount ? quantityDelta : quantity,
+        reason: 'Ledger item adjustment',
+        ...(settingStockCount ? { expectedOnHand: 10 } : {}),
+      });
+      expect(savedSnapshot.inventoryItems[0].inStock).toBe(nextStock);
+      expect(savedSnapshot.inventoryMovements).toContainEqual(expect.objectContaining({
+        itemId: 'inventory-1', action, quantityDelta, reason: 'Ledger item adjustment',
+      }));
+    });
+    expect(await app.findByText('Ledger item adjustment')).toBeInTheDocument();
+    app.unmount();
+    const reloadedApp = render(<App />);
+    fireEvent.click(reloadedApp.getAllByRole('button', { name: /^Inventory/ })[0]);
+    expect(await reloadedApp.findByText('Ledger item adjustment')).toBeInTheDocument();
+    expect(reloadedApp.getByRole('button', { name: 'Actions for Notebook' }).closest('tr')).toHaveTextContent(String(nextStock));
+  });
+
   it('prevents an outbound movement from reducing stock below zero', async () => {
     const app = render(<App />);
 

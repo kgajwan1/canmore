@@ -275,6 +275,7 @@ const HISTORICAL_KEY_ORDER = [
     "cancel_scheduled",
     "whiteboard-read",
     "whiteboard-draw",
+    "fingage_business_context",
     "spawn-agent",
 ];
 

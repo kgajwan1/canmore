@@ -17,6 +17,7 @@ import { createRowboatServer } from './server.js';
 import { capabilityBroker } from './capabilities.js';
 import { registerUrlOpener } from '@x/core/dist/auth/url-opener.js';
 import { installLoopbackRelay } from './loopback-relay.js';
+import { installFinGageSupportRelay } from './fingage-support-relay.js';
 import { createFileCipher } from './file-cipher.js';
 import { setTokenCipher as setChatGPTTokenCipher } from '@x/core/dist/auth/chatgpt-auth.js';
 import { setTokenCipher as setGithubTokenCipher } from '@x/core/dist/apps/github-auth.js';
@@ -42,6 +43,7 @@ async function main(): Promise<void> {
   // Client capabilities route over the WS as reverse calls (RFC Q14): the
   // connected client that advertises each capability performs it.
   const broker = capabilityBroker();
+  installFinGageSupportRelay(broker);
   registerNotificationService({
     isSupported: () => broker.hasCapableClient('notifications'),
     notify: (input) => broker.broadcast('notifications', input),

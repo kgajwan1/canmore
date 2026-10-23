@@ -83,3 +83,52 @@ test('missing item restoration rejects conflicting identifiers', () => {
   current.inventoryItems.push({ ...item, sku: 'OTHER-SKU' });
   assert.throws(() => applyFinGageInventoryMovement(current, command, 'owner-1'), /conflicts/);
 });
+
+test('absolute stock edits save the target count with an audited adjustment', () => {
+  for (const target of [0, 5, 12]) {
+    const current = snapshot();
+    const result = applyFinGageInventoryMovement(current, {
+      businessId: 'business-1', barcode: item.sku, action: 'adjust',
+      quantity: target - item.inStock, expectedOnHand: item.inStock, reason: 'Stock count correction',
+    }, 'owner-1', 'business-1');
+    assert.equal(result.result.item.inStock, target);
+    assert.equal(result.result.movement.quantityDelta, target - item.inStock);
+    assert.equal(result.result.movement.action, 'adjust');
+    assert.equal(result.result.movement.businessId, 'business-1');
+    assert.equal(result.snapshot.inventoryMovements?.length, 1);
+    assert.equal(current.inventoryItems[0].inStock, item.inStock);
+  }
+});
+
+test('absolute stock edits reject stale counts without changing stock or audit history', () => {
+  for (const expectedOnHand of [0, 6, 8]) {
+    const current = snapshot();
+    const before = structuredClone(current);
+    assert.throws(() => applyFinGageInventoryMovement(current, {
+      businessId: 'business-1', barcode: item.sku, action: 'adjust',
+      quantity: 2, expectedOnHand, reason: 'Stale stock count correction',
+    }, 'owner-1'), /stock count changed/);
+    assert.deepEqual(current, before);
+  }
+});
+
+test('absolute stock edits can start from a saved count of zero', () => {
+  const current = snapshot();
+  current.inventoryItems[0].inStock = 0;
+  const result = applyFinGageInventoryMovement(current, {
+    businessId: 'business-1', barcode: item.sku, action: 'adjust',
+    quantity: 3, expectedOnHand: 0, reason: 'Stock count correction',
+  }, 'owner-1');
+  assert.equal(result.result.item.inStock, 3);
+  assert.equal(result.result.movement.quantityDelta, 3);
+});
+
+test('stock edits validate the optional original count without changing legacy commands', () => {
+  const schema = ipc.ipcSchemas['fingage:inventoryMovementCommit'].req;
+  assert(schema.safeParse(command).success);
+  assert.equal(schema.parse({ ...command, expectedOnHand: 0 }).expectedOnHand, 0);
+  for (const expectedOnHand of [-1, 1.5, '7']) {
+    assert.equal(schema.safeParse({ ...command, expectedOnHand }).success, false);
+  }
+  assert.equal(schema.safeParse({ ...command, action: 'adjust', quantity: 0 }).success, false);
+});

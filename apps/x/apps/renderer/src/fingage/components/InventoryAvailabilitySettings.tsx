@@ -82,7 +82,7 @@ export function InventoryAvailabilitySettings({
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-bold text-slate-900">Voice availability location</h2>
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            Availability uses on-hand stock at this business location minus reserved and committed quantities.
+            Support can look up saved on-hand stock by product name without a location. Configure a location to calculate availability after reserved and committed quantities.
           </p>
           <form onSubmit={(event) => void saveLocation(event)} className="mt-3 flex flex-col gap-2 sm:flex-row">
             <label className="sr-only" htmlFor="inventory-availability-location">Location name</label>

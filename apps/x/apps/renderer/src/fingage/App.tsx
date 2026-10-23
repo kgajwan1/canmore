@@ -464,13 +464,9 @@ export default function App() {
     addToast('success', `Created inventory SKU "${newItem.name}" (#${newItem.sku})`);
   };
 
-  const handleCommitInventoryMovement = async (command: {
-    barcode: string;
-    action: InventoryMovement['action'];
-    quantity: number;
-    reason: string;
-    restockOrderId?: string;
-  }): Promise<boolean> => {
+  const handleCommitInventoryMovement = async (
+    command: Omit<IPCChannels['fingage:inventoryMovementCommit']['req'], 'businessId'>,
+  ): Promise<boolean> => {
     try {
       const result = await window.ipc.invoke('fingage:inventoryMovementCommit', {
         ...command,

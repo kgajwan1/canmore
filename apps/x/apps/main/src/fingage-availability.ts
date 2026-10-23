@@ -1,4 +1,5 @@
 import type { IPCChannels } from '@x/shared/dist/ipc.js';
+import { matchesFinGageSearch, normalizeFinGageSearch } from './fingage-search.js';
 
 type Availability = IPCChannels['fingage:availabilityLoad']['res'];
 type AvailabilityMutation = IPCChannels['fingage:availabilityCommitmentMutate']['req']['mutation'];
@@ -43,24 +44,19 @@ export function readFinGageAvailability(
   locationId: string,
   query: string,
 ): AvailabilityResult {
-  if (!availability.location) {
-    return { status: 'not-configured', location: null, matches: [] };
-  }
-  if (availability.location.id !== locationId) {
+  if (availability.location && availability.location.id !== locationId) {
     throw new Error('The requested inventory location is not configured for this business.');
   }
 
-  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const normalizedQuery = normalizeFinGageSearch(query);
+  if (!normalizedQuery) throw new Error('An inventory item name or SKU is required.');
   const exactMatches = inventory.filter((item) =>
-    item.sku.trim().toLocaleLowerCase() === normalizedQuery ||
-    item.name.trim().toLocaleLowerCase() === normalizedQuery,
+    normalizeFinGageSearch(item.sku) === normalizedQuery ||
+    normalizeFinGageSearch(item.name) === normalizedQuery,
   );
   const matchedItems = exactMatches.length > 0
     ? exactMatches
-    : inventory.filter((item) =>
-      item.sku.toLocaleLowerCase().includes(normalizedQuery) ||
-      item.name.toLocaleLowerCase().includes(normalizedQuery),
-    );
+    : inventory.filter((item) => matchesFinGageSearch([item.sku, item.name], query));
   if (matchedItems.length === 0) {
     return { status: 'not-found', location: availability.location, matches: [] };
   }
@@ -78,9 +74,9 @@ export function readFinGageAvailability(
       name: item.name,
       sku: item.sku,
       onHand: item.inStock,
-      reserved,
-      committed,
-      available: item.inStock - reserved - committed,
+      reserved: availability.location ? reserved : null,
+      committed: availability.location ? committed : null,
+      available: availability.location ? item.inStock - reserved - committed : null,
     };
   });
   return {

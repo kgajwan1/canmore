@@ -10,6 +10,7 @@ import {
   listFinGageBusinesses,
   createFinGageBusiness,
   loadFinGageBusinessSnapshot,
+  readFinGageBusinessSnapshot,
   commitFinGageInventoryMovement,
   mutateFinGageBusinessRecords,
   saveFinGageBusinessSnapshot,
@@ -21,7 +22,7 @@ import {
 import { applyFinGageInventoryMovement } from './fingage-inventory.js';
 import { applyFinGageAvailabilityMutation, readFinGageAvailability } from './fingage-availability.js';
 import { synthesizeFinGageSpeech, transcribeFinGageAudio } from './fingage-voice.js';
-import { createFinGageSupportService } from './fingage-support.js';
+import { createFinGageSupportService, createFinGageSupportAvailabilityHandler, createFinGageSupportBusinessContextHandler } from './fingage-support.js';
 import { applyFinGageBusinessMutations } from './fingage-records.js';
 import { fingageExport } from '@x/shared';
 import {
@@ -172,7 +173,7 @@ import { versionHistory, voice } from '@x/core';
 import { classifySchedule, processRowboatInstruction } from '@x/core/dist/knowledge/inline_tasks.js';
 import { editSlide, generateDeckOutline, generateSlide } from '@x/core/dist/knowledge/deck_outline.js';
 import { getBillingInfo } from '@x/core/dist/billing/billing.js';
-import { setFinGageAvailabilityReader } from '@x/core/dist/runtime/tools/catalog.js';
+import { setFinGageAvailabilityReader, setFinGageBusinessContextReader } from '@x/core/dist/runtime/tools/catalog.js';
 import { claimReferralCode, getCreditsState, maybeActivateCredit, subscribeCreditActivations } from '@x/core/dist/billing/credits.js';
 import { summarizeMeeting } from '@x/core/dist/knowledge/summarize_meeting.js';
 import { getAccessToken } from '@x/core/dist/auth/tokens.js';
@@ -960,12 +961,16 @@ const fingageSupport = createFinGageSupportService({
   resolveOwnerId: resolveFinGageOwnerId,
   resolveBusinessPath: fingageBusinessPath,
   isDatabaseConfigured: isFinGageDatabaseConfigured,
+  loadBusinessSnapshot: readFinGageBusinessSnapshot,
   loadAvailability: loadFinGageAvailability,
   readInventoryAvailability: readFinGageInventoryAvailability,
   loadLocalSnapshot: loadLocalFinGageSnapshot,
   loadLocalAvailability: loadLocalFinGageAvailability,
 });
 setFinGageAvailabilityReader(fingageSupport.readAvailability);
+setFinGageBusinessContextReader(fingageSupport.readBusinessContext);
+export const readFinGageSupportAvailability = createFinGageSupportAvailabilityHandler(fingageSupport.readAvailability);
+export const readFinGageSupportBusinessContext = createFinGageSupportBusinessContextHandler(fingageSupport.readBusinessContext);
 
 async function migrateLegacyFinGageBusinessSnapshot(filePath: string, ownerId: string): Promise<void> {
   if (ownerId !== 'local') return;

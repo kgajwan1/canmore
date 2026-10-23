@@ -1,6 +1,12 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { InventoryItem, InventoryMovement, LowStockActionItem, RestockOrder, BusinessStats } from '../../types';
 import type { IPCChannels } from '@x/shared/dist/ipc.js';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { InventoryAvailabilitySettings } from '../InventoryAvailabilitySettings';
 import { 
   Download, 
@@ -19,7 +25,11 @@ import {
   ShoppingCart,
   CheckCircle,
   Search,
+  ChevronDown,
+  Pencil,
 } from 'lucide-react';
+
+type InventoryAction = InventoryMovement['action'] | 'set';
 
 interface InventoryScreenProps {
   stats: BusinessStats;
@@ -38,12 +48,9 @@ interface InventoryScreenProps {
   onReceiveRestockOrder: (orderId: string) => void;
   onExportInventory: () => void;
   onViewAllAlerts: () => void;
-  onCommitInventoryMovement: (command: {
-    barcode: string;
-    action: InventoryMovement['action'];
-    quantity: number;
-    reason: string;
-  }) => Promise<boolean>;
+  onCommitInventoryMovement: (
+    command: Omit<IPCChannels['fingage:inventoryMovementCommit']['req'], 'businessId' | 'restockOrderId'>,
+  ) => Promise<boolean>;
 }
 
 export const InventoryScreen: React.FC<InventoryScreenProps> = ({
@@ -68,10 +75,39 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   const [scanValue, setScanValue] = useState('');
   const [resolvedItem, setResolvedItem] = useState<InventoryItem | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
-  const [selectedAction, setSelectedAction] = useState<InventoryMovement['action']>('receive');
+  const [selectedAction, setSelectedAction] = useState<InventoryAction>('receive');
   const [movementQuantity, setMovementQuantity] = useState('24');
   const [movementReason, setMovementReason] = useState('');
   const [reviewingMovement, setReviewingMovement] = useState(false);
+  const [savingMovement, setSavingMovement] = useState(false);
+  const [movementError, setMovementError] = useState<string | null>(null);
+  const savingMovementRef = useRef(false);
+  const movementSectionRef = useRef<HTMLElement>(null);
+  const movementQuantityRef = useRef<HTMLInputElement>(null);
+  const focusMovementOnMenuClose = useRef(false);
+
+  const openItemMovement = (item: InventoryItem, action: 'receive' | 'remove' | 'set') => {
+    if (savingMovementRef.current) return;
+    setScanValue(item.barcode?.trim() || item.sku);
+    setResolvedItem(item);
+    setSelectedAction(action);
+    setMovementQuantity(action === 'set' ? String(item.inStock) : '1');
+    setMovementReason('');
+    setReviewingMovement(false);
+    setLookupError(null);
+    setMovementError(null);
+    focusMovementOnMenuClose.current = true;
+  };
+
+  const cancelMovement = () => {
+    if (savingMovementRef.current) return;
+    setScanValue('');
+    setResolvedItem(null);
+    setMovementReason('');
+    setReviewingMovement(false);
+    setLookupError(null);
+    setMovementError(null);
+  };
 
   const categories = ['All', 'Office Supplies', 'Pantry', 'Packaging', 'IT Equipment'];
 
@@ -99,37 +135,56 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       return;
     }
     setResolvedItem(matches[0]);
+    if (selectedAction === 'set') setMovementQuantity(String(matches[0].inStock));
     setLookupError(null);
     setReviewingMovement(false);
   };
 
+  const settingStockCount = selectedAction === 'set';
   const quantity = Number(movementQuantity);
-  const quantityValid = Number.isInteger(quantity) && quantity !== 0 &&
-    (selectedAction === 'adjust' || quantity > 0);
-  const movementDelta = selectedAction === 'adjust' || selectedAction === 'receive'
-    ? quantity
-    : -quantity;
+  const quantityValid = movementQuantity.trim() !== '' && Number.isSafeInteger(quantity) &&
+    (settingStockCount ? quantity >= 0 : quantity !== 0 && (selectedAction === 'adjust' || quantity > 0));
+  const movementDelta = settingStockCount
+    ? quantity - (resolvedItem?.inStock ?? 0)
+    : selectedAction === 'adjust' || selectedAction === 'receive' ? quantity : -quantity;
   const quantityError = !quantityValid
-    ? selectedAction === 'adjust' ? 'Enter a non-zero whole-number adjustment.' : 'Enter a positive whole-number quantity.'
-    : resolvedItem && resolvedItem.inStock + movementDelta < 0
-      ? 'This action would reduce stock below zero.'
-      : null;
+    ? settingStockCount ? 'Enter a whole-number stock count of zero or more.'
+      : selectedAction === 'adjust' ? 'Enter a non-zero whole-number adjustment.' : 'Enter a positive whole-number quantity.'
+    : settingStockCount && resolvedItem && movementDelta === 0
+      ? 'The stock count is unchanged.'
+      : resolvedItem && resolvedItem.inStock + movementDelta < 0
+        ? 'This action would reduce stock below zero.'
+        : null;
 
   const commitMovement = async () => {
-    if (!resolvedItem || (selectedAction !== 'sell' && !reviewingMovement) || quantityError) return;
-    const saved = await onCommitInventoryMovement({
-      barcode: scanValue.trim(),
-      action: selectedAction,
-      quantity,
-      reason: movementReason.trim() || 'Manual inventory movement',
-    });
-    if (!saved) return;
-    setScanValue('');
-    setResolvedItem(null);
-    setMovementReason('');
-    setMovementQuantity(selectedAction === 'receive' ? '24' : '1');
-    setReviewingMovement(false);
-    setLookupError(null);
+    if (savingMovementRef.current || !resolvedItem || (selectedAction !== 'sell' && !reviewingMovement) || quantityError) return;
+    savingMovementRef.current = true;
+    setSavingMovement(true);
+    setMovementError(null);
+    try {
+      const saved = await onCommitInventoryMovement({
+        barcode: scanValue.trim(),
+        action: settingStockCount ? 'adjust' : selectedAction,
+        quantity: settingStockCount ? movementDelta : quantity,
+        reason: movementReason.trim() || 'Manual inventory movement',
+        ...(settingStockCount ? { expectedOnHand: resolvedItem.inStock } : {}),
+      });
+      if (!saved) {
+        setMovementError('The stock movement could not be saved. Review the details and try again.');
+        return;
+      }
+      setScanValue('');
+      setResolvedItem(null);
+      setMovementReason('');
+      setMovementQuantity(selectedAction === 'receive' ? '24' : '1');
+      setReviewingMovement(false);
+      setLookupError(null);
+    } catch (error) {
+      setMovementError(error instanceof Error ? error.message : 'The stock movement could not be saved.');
+    } finally {
+      savingMovementRef.current = false;
+      setSavingMovement(false);
+    }
   };
 
   const getItemIcon = (iconType: string) => {
@@ -198,14 +253,15 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         onMutateCommitment={onMutateAvailabilityCommitment}
       />
 
-      <section aria-label="Barcode stock movement" className="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm">
+      <section ref={movementSectionRef} aria-label="Barcode stock movement" className="scroll-mt-24 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm">
         <div className="flex items-center gap-2 mb-4">
           <Package size={16} className="text-indigo-600" />
           <div>
-            <h2 className="text-sm font-bold text-slate-900">Scan inventory</h2>
-            <p className="text-xs text-slate-500">A scan identifies an item; stock changes only after you review and confirm an action.</p>
+            <h2 className="text-sm font-bold text-slate-900">Update inventory</h2>
+            <p className="text-xs text-slate-500">Click an item in the ledger or scan its barcode. Stock changes only after you review and confirm an action.</p>
           </div>
         </div>
+        <fieldset disabled={savingMovement} className="min-w-0 space-y-4">
         <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr_0.7fr_auto] gap-3 items-end">
           <div>
             <label htmlFor="inventory-barcode-scan" className="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">Barcode or SKU</label>
@@ -237,9 +293,9 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               id="inventory-movement-action"
               value={selectedAction}
               onChange={(event) => {
-                const action = event.target.value as InventoryMovement['action'];
+                const action = event.target.value as InventoryAction;
                 setSelectedAction(action);
-                setMovementQuantity(action === 'receive' ? '24' : '1');
+                setMovementQuantity(action === 'set' ? String(resolvedItem?.inStock ?? 0) : action === 'receive' ? '24' : '1');
                 setReviewingMovement(false);
               }}
               className="w-full p-2.5 border border-slate-200 rounded-xl text-xs focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
@@ -248,16 +304,18 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               <option value="sell">Sell</option>
               <option value="remove">Remove</option>
               <option value="adjust">Adjust (signed qty)</option>
+              <option value="set">Set stock count</option>
               <option value="transfer">Transfer out</option>
             </select>
           </div>
           <div>
-            <label htmlFor="inventory-movement-quantity" className="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">Quantity</label>
+            <label htmlFor="inventory-movement-quantity" className="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">{settingStockCount ? 'New stock count' : 'Quantity'}</label>
             <input
               id="inventory-movement-quantity"
+              ref={movementQuantityRef}
               type="number"
               step="1"
-              min={selectedAction === 'adjust' && resolvedItem ? -resolvedItem.inStock : 1}
+              min={settingStockCount ? 0 : selectedAction === 'adjust' && resolvedItem ? -resolvedItem.inStock : 1}
               max={
                 resolvedItem && ['sell', 'remove', 'transfer'].includes(selectedAction)
                   ? resolvedItem.inStock
@@ -280,7 +338,14 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           </button>
         </div>
 
+        {settingStockCount && (
+          <p className="text-xs text-slate-500">Enter the actual number of units on hand. This sets the stock count, rather than adding or removing that many units.</p>
+        )}
+        {selectedAction === 'adjust' && (
+          <p className="text-xs text-slate-500">Quantity is a signed change, not the final stock count: positive adds units; negative removes units.</p>
+        )}
         {lookupError && <p role="alert" className="mt-3 text-xs font-semibold text-rose-600">{lookupError}</p>}
+        {movementError && <p role="alert" className="text-xs font-semibold text-rose-600">{movementError}</p>}
         {resolvedItem && (
           <div className="mt-4 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -308,44 +373,54 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   className="w-full p-2.5 border border-slate-200 rounded-xl text-xs focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
                 />
               </div>
-              {selectedAction === 'sell' ? (
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={Boolean(quantityError)}
-                  onClick={() => void commitMovement()}
-                  className="px-4 py-2.5 bg-emerald-700 text-white rounded-xl text-xs font-bold hover:bg-emerald-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  onClick={cancelMovement}
+                  className="px-4 py-2.5 border border-slate-200 bg-white text-slate-600 rounded-xl text-xs font-bold hover:bg-slate-50 cursor-pointer"
                 >
-                  Confirm sell {Math.abs(quantity)} unit(s)
+                  Cancel movement
                 </button>
-              ) : !reviewingMovement ? (
-                <button
-                  type="button"
-                  disabled={Boolean(quantityError)}
-                  onClick={() => setReviewingMovement(true)}
-                  className="px-4 py-2.5 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  Review movement
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={Boolean(quantityError)}
-                  onClick={() => void commitMovement()}
-                  className="px-4 py-2.5 bg-emerald-700 text-white rounded-xl text-xs font-bold hover:bg-emerald-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  Confirm {selectedAction} {Math.abs(quantity)} unit(s)
-                </button>
-              )}
+                {selectedAction === 'sell' ? (
+                  <button
+                    type="button"
+                    disabled={Boolean(quantityError)}
+                    onClick={() => void commitMovement()}
+                    className="px-4 py-2.5 bg-emerald-700 text-white rounded-xl text-xs font-bold hover:bg-emerald-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    {savingMovement ? 'Saving…' : `Confirm sell ${Math.abs(quantity)} unit(s)`}
+                  </button>
+                ) : !reviewingMovement ? (
+                  <button
+                    type="button"
+                    disabled={Boolean(quantityError)}
+                    onClick={() => setReviewingMovement(true)}
+                    className="px-4 py-2.5 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    Review movement
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={Boolean(quantityError)}
+                    onClick={() => void commitMovement()}
+                    className="px-4 py-2.5 bg-emerald-700 text-white rounded-xl text-xs font-bold hover:bg-emerald-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    {savingMovement ? 'Saving…' : settingStockCount ? `Confirm stock count ${quantity}` : `Confirm ${selectedAction} ${Math.abs(quantity)} unit(s)`}
+                  </button>
+                )}
+              </div>
             </div>
             {quantityError && <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">{quantityError}</p>}
             {(selectedAction === 'sell' || reviewingMovement) && !quantityError && (
               <p className="mt-2 text-xs text-slate-600">
-                Review: {selectedAction} {Math.abs(quantity)} unit(s) of {resolvedItem.name}; on hand will become {(resolvedItem.inStock + movementDelta).toLocaleString()}.
+                Review: {settingStockCount ? 'set stock count' : `${selectedAction} ${Math.abs(quantity)} unit(s)`} of {resolvedItem.name}; on hand will become {(resolvedItem.inStock + movementDelta).toLocaleString()}.
                 {movementReason.trim() ? ` Reason: ${movementReason.trim()}.` : ''}
               </p>
             )}
           </div>
         )}
+        </fieldset>
 
         <div className="mt-5 border-t border-slate-100 pt-4">
           <div className="flex items-center justify-between mb-2">
@@ -508,22 +583,50 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   {filteredItems.map((item) => (
                     <tr 
                       key={item.id} 
-                      className="hover:bg-slate-50/80 transition-colors group cursor-pointer"
+                      className="hover:bg-slate-50/80 transition-colors group"
                     >
                       <td className="py-4 px-5">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center group-hover:bg-indigo-50 group-hover:text-indigo-600 transition-colors shrink-0">
-                            {getItemIcon(item.iconType)}
-                          </div>
-                          <div>
-                            <span className="font-bold text-slate-900 block">
-                              {item.name}
-                            </span>
-                            <span className="text-[10px] text-slate-400">
-                              Unit price: ${item.unitPrice.toFixed(2)}
-                            </span>
-                          </div>
-                        </div>
+                        <DropdownMenu modal={false}>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label={`Actions for ${item.name}`}
+                              disabled={savingMovement}
+                              className="flex w-full items-center gap-3 rounded-lg text-left cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-wait disabled:opacity-50"
+                            >
+                              <span className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center group-hover:bg-indigo-50 group-hover:text-indigo-600 transition-colors shrink-0">
+                                {getItemIcon(item.iconType)}
+                              </span>
+                              <span>
+                                <span className="font-bold text-slate-900 block">{item.name}</span>
+                                <span className="text-[10px] text-slate-400">Unit price: ${item.unitPrice.toFixed(2)}</span>
+                              </span>
+                              <ChevronDown size={14} className="ml-auto shrink-0 text-slate-400" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="start"
+                            className="border border-slate-200 bg-white text-slate-700 shadow-lg"
+                            onCloseAutoFocus={(event) => {
+                              if (!focusMovementOnMenuClose.current) return;
+                              event.preventDefault();
+                              focusMovementOnMenuClose.current = false;
+                              movementSectionRef.current?.scrollIntoView?.({ behavior: 'instant', block: 'start' });
+                              movementQuantityRef.current?.focus({ preventScroll: true });
+                              movementQuantityRef.current?.select();
+                            }}
+                          >
+                            <DropdownMenuItem onSelect={() => openItemMovement(item, 'receive')}>
+                              <Plus size={14} /> Add units
+                            </DropdownMenuItem>
+                            <DropdownMenuItem disabled={item.inStock === 0} onSelect={() => openItemMovement(item, 'remove')}>
+                              <Minus size={14} /> Remove units
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => openItemMovement(item, 'set')}>
+                              <Pencil size={14} /> Edit quantity
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </td>
                       <td className="py-4 px-5 text-slate-500 font-mono text-xs">
                         {item.sku}

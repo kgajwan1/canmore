@@ -96,8 +96,8 @@ export function RowboatHostPanel() {
   const isSupportAction = event.action === 'support:open' || event.action === 'support:send';
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-transparent" role="presentation">
-      <section role="region" aria-label={details.title} className="flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
+    <div className="pointer-events-none fixed inset-0 z-50 flex justify-end bg-transparent" role="presentation">
+      <section role="region" aria-label={details.title} className="pointer-events-auto flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className={`flex size-10 items-center justify-center rounded-lg ${event.error ? 'bg-rose-50 text-rose-600' : 'bg-indigo-50 text-indigo-600'}`}>

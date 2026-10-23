@@ -40,9 +40,18 @@ test('availability subtracts reserved and committed quantities for a unique SKU 
   });
 });
 
-test('unconfigured and ambiguous inventory lookups do not guess availability', () => {
+test('unconfigured stock still reports on-hand without guessing available quantities', () => {
   const unconfigured = readFinGageAvailability({ location: null, commitments: [] }, [item], '', item.name);
-  assert.equal(unconfigured.status, 'not-configured');
+  assert.equal(unconfigured.status, 'matched');
+  assert.equal(unconfigured.location, null);
+  assert.deepEqual(unconfigured.matches[0], {
+    id: item.id, name: item.name, sku: item.sku, onHand: 10,
+    reserved: null, committed: null, available: null,
+  });
+  assert.doesNotThrow(() => ipc.ipcSchemas['fingage:availabilityRead'].res.parse(unconfigured));
+});
+
+test('ambiguous inventory lookups and mismatched locations do not guess availability', () => {
   const ambiguous = readFinGageAvailability(availability(), [
     item,
     { ...item, id: 'item-2', name: 'Desk Chair Large', sku: 'CHAIR-2' },
@@ -53,6 +62,26 @@ test('unconfigured and ambiguous inventory lookups do not guess availability', (
     () => readFinGageAvailability(availability(), [item], 'other-location', item.sku),
     /not configured for this business/,
   );
+});
+
+test('common product names resolve without a SKU, including different word order', () => {
+  const paper = { ...item, name: 'Premium A4 Printer Paper', sku: 'PPR-A4-001' };
+  for (const query of ['A4 paper', 'paper a4', 'PPR-A4-001', 'a4 PAPER']) {
+    const result = readFinGageAvailability({ location: null, commitments: [] }, [paper], '', query);
+    assert.equal(result.status, 'matched');
+    assert.equal(result.matches[0]?.name, paper.name);
+    assert.equal(result.matches[0]?.onHand, 10);
+    assert.equal(result.matches[0]?.available, null);
+  }
+  const missing = readFinGageAvailability({ location: null, commitments: [] }, [paper], '', 'A3 paper');
+  assert.equal(missing.status, 'not-found');
+  assert.deepEqual(missing.matches, []);
+  const ambiguous = readFinGageAvailability({ location: null, commitments: [] }, [
+    paper, { ...paper, id: 'second', sku: 'PPR-A4-002', name: 'A4 Recycled Paper' },
+  ], '', 'A4 paper');
+  assert.equal(ambiguous.status, 'ambiguous');
+  assert.equal(ambiguous.matches.length, 2);
+  assert.throws(() => readFinGageAvailability({ location: null, commitments: [] }, [paper], '', '---'), /name or SKU/);
 });
 
 test('commitments require a configured location and a business inventory item', () => {
