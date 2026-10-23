@@ -13,11 +13,18 @@ export function requireFinGageDatabaseUrl(): string {
 }
 
 export function createFinGageDatabasePool(applicationName: string): Pool {
-  return new Pool({
+  const pool = new Pool({
     connectionString: requireFinGageDatabaseUrl(),
     ssl: { rejectUnauthorized: true },
     application_name: applicationName,
     connectionTimeoutMillis: 10_000,
     query_timeout: 30_000,
   });
+  pool.on('error', (error: NodeJS.ErrnoException) => {
+    const code = typeof error.code === 'string' && /^[A-Z0-9_]{1,32}$/.test(error.code)
+      ? error.code
+      : 'UNKNOWN';
+    console.warn(`[fingage] Idle database connection lost (${code}); the pool discarded it and can reconnect on the next database request.`);
+  });
+  return pool;
 }

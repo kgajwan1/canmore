@@ -51,7 +51,7 @@ For local-only mode, quit FinGage before copying the `userData/fingage-business`
 1. Take or confirm a recoverable Azure backup and apply migrations from a secured deployment environment using the migration credential.
 2. Apply the table-level grants for the runtime role; deploy the least-privilege `FINGAGE_DATABASE_URL` and restart the app.
 3. Run the isolated database verifier before releasing the app build. Do not use production as the verifier target.
-4. For a connection failure, check Azure server availability, network/firewall access, TLS certificate validity, and secret rotation. Pool connection attempts time out after 10 seconds and queries after 30 seconds; errors are surfaced to the user without local fallback. After recovery or credential rotation, restart the app to establish fresh connections.
+4. For a connection failure, check Azure server availability, network/firewall access, TLS certificate validity, and secret rotation. Pool connection attempts time out after 10 seconds and queries after 30 seconds; active query errors are surfaced to the user without local fallback or automatic write retries. If an idle connection breaks (for example, `EADDRNOTAVAIL` after a network change), the pool discards it, logs only a sanitized error code, and can establish a new connection on the next database request without a main-process error dialog. Restart the app after credential rotation or if connectivity problems persist after the network recovers.
 5. For rollback, stop app traffic, restore the pre-deployment backup to a separate server, validate it, and repoint the runtime secret. Do not manually delete migration rows or edit business files to reverse a PostgreSQL migration.
 
 ## Import and Export
