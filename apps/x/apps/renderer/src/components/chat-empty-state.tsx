@@ -12,13 +12,19 @@ interface ChatEmptyStateProps {
    * 'code': the chat is a coding session. One line, no starter cards — the
    * email/agent/research suggestions don't apply, and the work is the code.
    */
-  variant?: 'default' | 'code'
+  variant?: 'default' | 'code' | 'mail'
 }
 
 const SUGGESTED_ACTIONS: { icon: typeof Mail; title: string; sub: string; prompt: string }[] = [
   { icon: Mail, title: 'Draft a reply', sub: 'to an email', prompt: "Let's draft a reply to [name]'s email" },
   { icon: Zap, title: 'Set up a background agent', sub: 'that automates tasks', prompt: 'Set up a background agent that automates [task]' },
   { icon: BookOpen, title: 'Research a topic', sub: 'create a local wiki for me', prompt: 'Research [topic] and create a local wiki for me' },
+]
+
+const MAIL_ACTIONS: typeof SUGGESTED_ACTIONS = [
+  { icon: Mail, title: 'Search Gmail', sub: 'find a message', prompt: 'Help me find an email in Gmail.' },
+  { icon: Mail, title: 'Summarize an email', sub: 'the open thread', prompt: 'Summarize the email thread currently open in the mail view.' },
+  { icon: Mail, title: 'Draft a reply', sub: 'review before sending', prompt: 'Help me draft a reply to the open email. Do not send it yet.' },
 ]
 
 const CODE_LINE = 'What should we build together?'
@@ -65,15 +71,15 @@ export function ChatEmptyState({
     <div className={cn('mx-auto flex w-full flex-col gap-5 py-6', wide ? 'max-w-4xl px-4' : 'max-w-md px-2')}>
       <div>
         <div className={cn('font-semibold tracking-tight', wide ? 'text-2xl' : 'text-lg')}>
-          What are we working on?
+          {variant === 'mail' ? 'How can I help with your mail?' : 'What are we working on?'}
         </div>
         <div className={cn('mt-1 text-muted-foreground', wide ? 'text-[15px]' : 'text-[13px]')}>
-          Ask anything, or start with a suggestion.
+          {variant === 'mail' ? 'Search, read, or draft. Sending always needs your approval.' : 'Ask anything, or start with a suggestion.'}
         </div>
       </div>
 
       <div className="overflow-hidden rounded-xl border border-border">
-        {SUGGESTED_ACTIONS.map((action, i) => (
+        {(variant === 'mail' ? MAIL_ACTIONS : SUGGESTED_ACTIONS).map((action, i) => (
           <button
             key={action.title}
             type="button"
@@ -96,7 +102,7 @@ export function ChatEmptyState({
         ))}
       </div>
 
-      <ToolConnectionsCard compact={!wide} />
+      {variant !== 'mail' && <ToolConnectionsCard compact={!wide} />}
     </div>
   )
 }

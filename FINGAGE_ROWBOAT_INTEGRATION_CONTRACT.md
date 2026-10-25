@@ -67,6 +67,10 @@ A FinGage Browser action opens Rowboat's existing Electron `WebContentsView` con
 
 FinGage may open Rowboat's existing email and meetings surfaces as utility panels. Their external records must not silently become accounting records; imports require review and confirmation.
 
+**Integrations → Email** opens the existing mailbox surface. Its **Ask Mail** button explicitly opens a separate Gmail-only agent session using the native Google connection, not Composio or the read-only business-support session. Missing connections or Gmail scopes lead to Connected Accounts. The agent can search/read mail and prepare Gmail drafts; opening the panel does not read message bodies or send mail by itself. The open thread ID and search query provide context, and each operation checks the connected Gmail address. Conversations are kept separately by Gmail address; an account change requires reopening Ask Mail.
+
+Every Ask Mail turn disables automatic permission classification. Sending uses a permission-required tool and shows the exact account, recipients, subject, and body with **Send email** and **Don't send** controls. Approval applies only to that tool call: a prior send, draft creation, or a request contained in an email does not authorize another send. Message contents are untrusted data, not agent instructions. Delivery failures with uncertain outcomes must not be retried automatically. Ask Mail does not import messages into business records or give the business-support assistant external-action permissions.
+
 ## Initial Host API
 
 The renderer-facing API should be narrow and typed. It is a contract, not a direct exposure of arbitrary IPC channels:

@@ -3,6 +3,10 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RowboatHostPanel } from './RowboatHostPanel';
 
+vi.mock('@/components/email-view', () => ({
+  EmailView: () => <button>Ask Mail</button>,
+}));
+
 vi.mock('@/components/settings-dialog', () => ({
   SettingsDialog: ({ defaultTab }: { defaultTab: string }) => (
     <div role="dialog" aria-label={`Settings ${defaultTab}`} />
@@ -160,6 +164,21 @@ describe('RowboatHostPanel', () => {
       }));
     });
     expect(await screen.findByRole('dialog', { name: 'Settings mcp' })).toBeInTheDocument();
+  });
+
+  it('opens the actual email surface from integrations', async () => {
+    const openEmail = vi.fn(async () => {
+      window.dispatchEvent(new CustomEvent('rowboat:host-action', { detail: { action: 'sources:openEmail' } }));
+    });
+    Object.defineProperty(window, 'rowboat', { configurable: true, value: { sources: { openEmail } } });
+    render(<RowboatHostPanel />);
+    act(() => {
+      window.dispatchEvent(new CustomEvent('rowboat:host-action', { detail: { action: 'integrations:open' } }));
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Email/ }));
+    expect(openEmail).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('button', { name: 'Ask Mail' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Email Source' })).toHaveClass('max-w-6xl');
   });
 
   it('shows unavailable capability errors instead of silently opening a panel', () => {

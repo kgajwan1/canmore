@@ -75,7 +75,7 @@ export interface ChatSessionPaneProps {
   /** Notified when a ComposioConnectCard finishes connecting a toolkit. */
   onComposioConnected?: (toolkitSlug: string) => void
   /** Empty-state flavour: 'code' for a chat bound to a coding session. */
-  emptyStateVariant?: 'default' | 'code'
+  emptyStateVariant?: 'default' | 'code' | 'mail'
   /**
    * Chat bound to a coding session: the transcript follows Codex semantics
    * (sends jump to the live edge) instead of ChatGPT's send-anchoring.

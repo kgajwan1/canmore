@@ -82,6 +82,7 @@ export const PermissionRequest = ({
           }
         : null;
 
+  const isMailSend = toolCall.toolName === 'gmail_send_mail';
   const isResponded = response !== null;
   const isApproved = response === 'approve';
 
@@ -94,7 +95,7 @@ export const PermissionRequest = ({
 
   // Once a response is chosen the ask collapses to a quiet one-line row;
   // clicking it re-expands the request details.
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(isMailSend);
 
   // One-line ask: "Run `npm test`?" / "Write to `~/notes/plan.md`?"
   const summary: ReactNode = command ? (
@@ -109,6 +110,8 @@ export const PermissionRequest = ({
     </>
   ) : externalAction ? (
     <>Use <code className="rounded bg-muted px-1 py-px font-mono text-xs">{truncateMiddle(externalAction.detail)}</code>?</>
+  ) : isMailSend ? (
+    <>Send this email?</>
   ) : (
     <>Run <code className="rounded bg-muted px-1 py-px font-mono text-xs">{toolCall.toolName}</code>?</>
   );
@@ -126,7 +129,7 @@ export const PermissionRequest = ({
       )}
       {externalAction && <DetailSection label={externalAction.label}>{externalAction.detail}</DetailSection>}
       {!command && !filePermission && toolCall.arguments != null && (
-        <DetailSection label="Arguments">{JSON.stringify(toolCall.arguments, null, 2)}</DetailSection>
+        <DetailSection label={isMailSend ? 'Email to send — review account, recipients, subject, and body' : 'Arguments'}>{JSON.stringify(toolCall.arguments, null, 2)}</DetailSection>
       )}
     </div>
   );
@@ -186,7 +189,7 @@ export const PermissionRequest = ({
               className={cn("h-7 rounded-full px-3 text-xs", hasScopeActions && "rounded-r-none")}
             >
               <CheckIcon className="size-3.5" />
-              Allow
+              {isMailSend ? 'Send email' : 'Allow'}
             </Button>
             {hasScopeActions && (
               <DropdownMenu>
@@ -219,7 +222,7 @@ export const PermissionRequest = ({
             className="h-7 rounded-full px-3 text-xs text-red-600 hover:bg-red-500/10 hover:text-red-600 dark:text-red-500"
           >
             <XIcon className="size-3.5" />
-            Deny
+            {isMailSend ? "Don't send" : 'Deny'}
           </Button>
         </div>
       </div>

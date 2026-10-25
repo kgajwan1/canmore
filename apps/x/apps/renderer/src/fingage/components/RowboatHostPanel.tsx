@@ -7,6 +7,11 @@ const RowboatSupportAssistant = lazy(async () => {
   return { default: module.RowboatSupportAssistant };
 });
 
+const EmailView = lazy(async () => {
+  const module = await import('@/components/email-view');
+  return { default: module.EmailView };
+});
+
 const ConnectedAccountsSettings = lazy(async () => {
   const module = await import('@/components/settings/connected-accounts-settings');
   return { default: module.ConnectedAccountsSettings };
@@ -97,7 +102,7 @@ export function RowboatHostPanel() {
 
   return (
     <div className="pointer-events-none fixed inset-0 z-50 flex justify-end bg-transparent" role="presentation">
-      <section role="region" aria-label={details.title} className="pointer-events-auto flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
+      <section role="region" aria-label={details.title} className={`pointer-events-auto flex h-full w-full flex-col border-l border-slate-200 bg-white p-6 shadow-2xl sm:p-8 ${event.action === 'sources:openEmail' ? 'max-w-6xl' : 'max-w-md'}`}>
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className={`flex size-10 items-center justify-center rounded-lg ${event.error ? 'bg-rose-50 text-rose-600' : 'bg-indigo-50 text-indigo-600'}`}>
@@ -129,6 +134,17 @@ export function RowboatHostPanel() {
           <div className="mt-8 space-y-3">
             <button
               type="button"
+              onClick={() => void window.rowboat.sources.openEmail()}
+              className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-4 text-left hover:border-indigo-300 hover:bg-indigo-50/50"
+            >
+              <Mail size={18} className="text-indigo-600" />
+              <span>
+                <span className="block text-sm font-semibold text-slate-900">Email</span>
+                <span className="mt-1 block text-xs text-slate-500">Open your mailbox and use Ask Mail with per-message send approval.</span>
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={() => void window.rowboat.integrations.openConnections()}
               className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-4 text-left hover:border-indigo-300 hover:bg-indigo-50/50"
             >
@@ -150,6 +166,14 @@ export function RowboatHostPanel() {
               </span>
             </button>
           </div>
+        )}
+
+        {event.action === 'sources:openEmail' && !event.error && (
+          <Suspense fallback={<p role="status" className="mt-5 text-sm text-slate-500">Loading email…</p>}>
+            <div className="mt-5 flex min-h-0 flex-1 flex-col overflow-hidden">
+              <EmailView />
+            </div>
+          </Suspense>
         )}
 
         {event.message && !isSupportAction && (

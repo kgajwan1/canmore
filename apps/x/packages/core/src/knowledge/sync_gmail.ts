@@ -1580,7 +1580,11 @@ export async function getConnectionStatus(): Promise<EmailConnectionStatus> {
     let email: string | null = null;
     if (status.connected) {
         try {
-            email = await getAccountEmail();
+            const auth = await GoogleClientFactory.getClient();
+            if (auth) {
+                const profile = await GoogleClientFactory.gmailClient(auth).users.getProfile({ userId: 'me' });
+                email = profile.data.emailAddress?.trim().toLowerCase() || null;
+            }
         } catch {
             email = null;
         }
@@ -1591,6 +1595,16 @@ export async function getConnectionStatus(): Promise<EmailConnectionStatus> {
         missingScopes: status.missingScopes,
         email,
     };
+}
+
+async function verifiedGmailAddress(auth: OAuth2Client, expectedEmail?: string): Promise<string | null> {
+    if (!expectedEmail) return getUserEmail(auth);
+    const response = await GoogleClientFactory.gmailClient(auth).users.getProfile({ userId: 'me' });
+    const email = response.data.emailAddress?.trim().toLowerCase();
+    if (!email || email !== expectedEmail.trim().toLowerCase()) {
+        throw new Error('The connected Gmail account changed. Reopen Ask Mail for the current account.');
+    }
+    return email;
 }
 
 function requireSafeHeaderValue(name: string, value: string): string {
@@ -1794,13 +1808,13 @@ function buildRawMimeMessage(
     return { raw, isEmpty };
 }
 
-export async function sendThreadReply(opts: SendReplyOptions): Promise<SendReplyResult> {
+export async function sendThreadReply(opts: SendReplyOptions & { expectedAccountEmail?: string }): Promise<SendReplyResult> {
     try {
         const auth = await GoogleClientFactory.getClient();
         if (!auth) return { error: 'Gmail is not connected.' };
 
         const gmailClient = GoogleClientFactory.gmailClient(auth);
-        const userEmail = await getUserEmail(auth);
+        const userEmail = await verifiedGmailAddress(auth, opts.expectedAccountEmail);
         if (!userEmail) return { error: 'Could not determine your Gmail address.' };
 
         if (!opts.to?.trim()) return { error: 'Add at least one recipient.' };
@@ -1855,13 +1869,13 @@ export async function sendThreadReply(opts: SendReplyOptions): Promise<SendReply
  * that draft is reused instead of creating a duplicate. A stale `draftId`
  * (deleted/sent elsewhere) falls back to creating a fresh draft.
  */
-export async function saveThreadDraft(opts: SaveDraftOptions): Promise<SaveDraftResult> {
+export async function saveThreadDraft(opts: SaveDraftOptions & { expectedAccountEmail?: string }): Promise<SaveDraftResult> {
     try {
         const auth = await GoogleClientFactory.getClient();
         if (!auth) return { error: 'Gmail is not connected.' };
 
         const gmailClient = GoogleClientFactory.gmailClient(auth);
-        const userEmail = await getUserEmail(auth);
+        const userEmail = await verifiedGmailAddress(auth, opts.expectedAccountEmail);
         if (!userEmail) return { error: 'Could not determine your Gmail address.' };
 
         const built = buildRawMimeMessage(opts, formatFromHeader(await getAccountName(), userEmail));
@@ -2068,6 +2082,20 @@ export async function listDraftThreads(): Promise<{ threads: EmailThreadSnapshot
     }
 }
 
+export async function readThread(threadId: string, expectedAccountEmail?: string): Promise<{ thread?: EmailThreadSnapshot; error?: string }> {
+    try {
+        const auth = await GoogleClientFactory.getClient();
+        if (!auth) return { error: 'Gmail is not connected.' };
+        if (expectedAccountEmail) await verifiedGmailAddress(auth, expectedAccountEmail);
+        const client = GoogleClientFactory.gmailClient(auth);
+        const response = await client.users.threads.get({ userId: 'me', id: threadId, format: 'full' });
+        const thread = await parseThreadSnapshot(threadId, response.data, client);
+        return thread ? { thread } : { error: 'The Gmail thread has no readable messages.' };
+    } catch (error) {
+        return { error: error instanceof Error ? error.message : 'The Gmail thread could not be read.' };
+    }
+}
+
 /**
  * Full-text search across the ENTIRE Gmail mailbox (not just locally-synced
  * mail) using Gmail's `q` query. Each matching thread is parsed into a snapshot
@@ -2075,12 +2103,13 @@ export async function listDraftThreads(): Promise<{ threads: EmailThreadSnapshot
  * result — are instant. Reuses the inbox cache when a thread is already synced
  * there. No AI classification.
  */
-export async function searchThreads(query: string, opts: { limit?: number } = {}): Promise<SearchResult> {
+export async function searchThreads(query: string, opts: { limit?: number; expectedAccountEmail?: string } = {}): Promise<SearchResult> {
     const q = query.trim();
     if (!q) return { threads: [] };
     try {
         const auth = await GoogleClientFactory.getClient();
         if (!auth) return { threads: [], error: 'Gmail is not connected.' };
+        if (opts.expectedAccountEmail) await verifiedGmailAddress(auth, opts.expectedAccountEmail);
 
         const gmailClient = GoogleClientFactory.gmailClient(auth);
         // Generous cap so the index isn't artificially small (Gmail allows 500).
@@ -2091,11 +2120,13 @@ export async function searchThreads(query: string, opts: { limit?: number } = {}
             .filter((id): id is string => Boolean(id));
 
         const built = await Promise.all(ids.map(async (threadId) => {
-            // Prefer the inbox snapshot (kept fresh by sync), then the search index.
-            const inboxCached = readCachedSnapshot(threadId);
-            if (inboxCached?.snapshot) return inboxCached.snapshot;
-            const indexed = readSearchSnapshot(threadId);
-            if (indexed?.snapshot) return indexed.snapshot;
+            // 2026-10-23: Ask Mail bypasses the shared cache to bind reads to its verified mailbox.
+            if (!opts.expectedAccountEmail) {
+                const inboxCached = readCachedSnapshot(threadId);
+                if (inboxCached?.snapshot) return inboxCached.snapshot;
+                const indexed = readSearchSnapshot(threadId);
+                if (indexed?.snapshot) return indexed.snapshot;
+            }
             try {
                 const threadData = await gmailClient.users.threads.get({ userId: 'me', id: threadId, format: 'full' });
                 const snapshot = await parseThreadSnapshot(threadId, threadData.data, gmailClient);

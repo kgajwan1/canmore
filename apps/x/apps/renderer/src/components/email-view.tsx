@@ -12,6 +12,8 @@ import { prepareEmailHtml, splitPlainTextQuote, stripQuotedReplyText, QUOTED_CLA
 import { BUILTIN_LABELS, labelNameFor, orderedCategoryIds, type EmailLabelInfo } from '@/lib/email-labels'
 import { replyReadyThreads } from '@/lib/email-reply-ready'
 import { EmailRail, type EmailRailSelection } from '@/components/email-rail'
+import { AskMailButton } from '@/components/mail-assistant'
+import '@/styles/email.css'
 import { EmailThreadContextMenu } from '@/components/email-thread-context-menu'
 import { useTheme } from '@/contexts/theme-context'
 import { SettingsDialog } from '@/components/settings-dialog'
@@ -3800,6 +3802,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           {/* Inbox vs Drafts moved to the filter rail — the topbar keeps only
               the icon actions. */}
           <div className="gmail-topbar-actions">
+            <AskMailButton threadId={selectedThreadId} searchQuery={query} onConnect={() => setSettingsOpen(true)} />
             <button
               type="button"
               className="gmail-icon-button"

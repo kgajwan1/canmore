@@ -277,6 +277,10 @@ const HISTORICAL_KEY_ORDER = [
     "whiteboard-draw",
     "fingage_business_context",
     "spawn-agent",
+    "gmail_search_mail",
+    "gmail_read_thread",
+    "gmail_save_draft",
+    "gmail_send_mail",
 ];
 
 // A skill's declared tool names are resolved against this catalog at
@@ -406,6 +410,7 @@ describe("BuiltinTools permission audit", () => {
             // Whiteboards: a draw is a propose_change on a shared board;
             // the read is a member-readable snapshot summary.
             "whiteboard-draw": "prompt",
+            gmail_send_mail: "prompt",
         });
     });
 });

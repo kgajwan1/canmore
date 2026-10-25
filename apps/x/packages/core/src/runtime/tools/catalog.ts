@@ -33,6 +33,7 @@ import { spreadsheetTools } from "./domains/spreadsheet.js";
 import { imageTools } from "./domains/image.js";
 import { spacesTools } from "./domains/spaces.js";
 import { whiteboardTools } from "./domains/whiteboard.js";
+import { gmailTools } from "./domains/gmail.js";
 import { BuiltinToolsSchema } from "./types.js";
 export { coalesceCodeRunEvents } from "./domains/code.js";
 
@@ -193,6 +194,7 @@ export const BuiltinTools: z.infer<typeof BuiltinToolsSchema> = {
             return result.output;
         },
     },
+    ...gmailTools,
 };
 
 // Native ToolDescriptors for a skill's declared tools. Unknown names are
