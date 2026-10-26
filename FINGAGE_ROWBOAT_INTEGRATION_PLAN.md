@@ -134,7 +134,7 @@ interface RowboatApi {
 
 **Implementation progress:** User/business scoping, business selection, entity-keyed PostgreSQL JSONB persistence, validated per-record create/update/delete mutations, atomic local writes, inventory movement auditing, and CSV exports are implemented. Legacy snapshots migrate on first read while preserving IDs and ordering. Task 4B adds a separate deployment migration runner, TLS verification, scoped relational constraints, a least-privilege database verifier, and recovery procedures.
 
-**Overall status:** In progress (4A complete; 4B pending).
+**Overall status:** Complete for MVP (4A and 4B complete; enterprise least-privilege hardening remains deferred as described in 4B).
 
 #### 4A. Core Business Persistence
 
@@ -223,7 +223,8 @@ interface RowboatApi {
 - [x] Lazy-load the support runtime so it does not initialize IPC-dependent chat modules during shell import.
 - [x] Attach current screen, business ID, and relevant screen metrics as session context.
 - [ ] Wire selected-record and date-range context where those values are available in the UI.
-- [ ] Add approval flows before exposing any action that changes business data or contacts an external service. Deferred while support is read-only; no mutation or external-action tools are currently exposed.
+- [ ] Add bounded, authorized knowledge-graph retrieval and live-source verification through [Task 6A](#6a-reuse-rowboat-knowledge-for-contextual-support).
+- [x] Expose connected Gmail search/read and editable drafts in Support, with explicit per-message approval before sending, as defined in the [support contract](FINGAGE_ROWBOAT_INTEGRATION_CONTRACT.md#support-assistant). Business-mutation tools remain unavailable.
 - [x] Add read-only push-to-talk voice support using OpenAI transcription and speech APIs. The first release answers for one configured inventory location.
 - [x] Expose availability only through a narrow, validated tool. The main process scopes reads to the registered session's owner/business and the configured location; credentials and unrestricted database access are not exposed to the model or renderer. Local mode reads the corresponding user-scoped sidecar.
 - [x] Persist per-business location and reserved/committed quantity records in feature-specific storage without expanding Task 4A's base business-record schema.
@@ -236,19 +237,44 @@ interface RowboatApi {
 - Availability uses on-hand quantity minus reserved or committed quantity; the reservation/commitment data used by the calculation is defined and tested.
 - Voice availability is read-only, scoped to the active business, and limited to the configured location in the first release. The typed contract carries a location identifier to support future multi-location selection.
 - Ambiguous item matches and unavailable database/service states are reported clearly rather than answered with a guessed quantity.
-- Conversation state is handled by Rowboat sessions, with a separate support session per business. Reopening support resumes that business's session; an existing lookup scope cannot be rebound to another business or owner, even after its read authorization expires.
+- Conversation state is handled by Rowboat sessions, isolated by business and verified Gmail address under the [support contract](FINGAGE_ROWBOAT_INTEGRATION_CONTRACT.md#support-assistant); an existing business lookup scope cannot be rebound to another business or owner, even after its read authorization expires.
 - Local availability reads use the registered owner's business-scoped storage for both signed-in and signed-out users.
 - Stopping a spoken answer prevents pending synthesis from starting playback; closing the panel also invalidates pending playback.
-- The assistant exposes no business-mutation or external-action tools until explicit approval flows are implemented.
+- Business records remain read-only; Gmail sends require the visible, per-message approval defined in the support contract, including for voice requests.
 - Errors and unavailable integrations produce useful user-facing states.
 
 **Depends on:** Tasks 3 and 4A.
 
-**Implementation progress:** The persistent FinGage support action opens a Rowboat-backed session and supplies the current screen, business ID, and screen-relevant metrics. Its inline agent exposes only the validated, read-only inventory-availability tool; each session is mapped to an owner/business scope before lookup, and the location ID is explicit in the read contract. Inventory provides per-business location configuration and reserved/committed quantity management, persisted in the local sidecar or feature-specific PostgreSQL tables created by migration 8. Availability uses persisted on-hand stock minus reservations and commitments, with explicit ambiguity and missing-location results. Push-to-talk uses OpenAI transcription and speech endpoints in the main process, resolving the configured OpenAI key there; recognized questions use the same Rowboat session and assistant replies are spoken back. Selected-record/date-range context is not yet wired. No mutation or external-action tools are exposed, so approval flows are not enabled; any future action tool must add explicit approval before it is exposed.
+**Implementation progress:** The persistent FinGage support action opens a Rowboat-backed session and supplies the current screen, business ID, and screen-relevant metrics. Its inline agent exposes validated, read-only business-data and inventory-availability tools plus the native Gmail capabilities defined in the support contract; each session is mapped to an owner/business scope before lookup, and the location ID is explicit in the read contract. Inventory provides per-business location configuration and reserved/committed quantity management, persisted in the local sidecar or feature-specific PostgreSQL tables created by migration 8. Availability uses persisted on-hand stock minus reservations and commitments, with explicit ambiguity and missing-location results. Push-to-talk uses OpenAI transcription and speech endpoints in the main process, resolving the configured OpenAI key there; recognized questions use the same Rowboat session and assistant replies are spoken back. Selected-record/date-range context is not yet wired. Business-mutation tools remain unavailable; native Gmail sends use the existing per-message permission flow.
 
 **Validation (2026-10-19):** Migration 8 was applied and versions 1–8 confirmed on the configured PostgreSQL database; business records loaded and typed support responded in Electron. The renderer production build and typecheck pass, along with 31 focused application, support, navigation, and settings tests. Browser verification confirmed opaque settings, light text, and unchanged surrounding theme; the connector click path was checked with mocked IPC, not live OAuth. Voice transcription/playback has regression coverage but still needs a live end-to-end acceptance check.
 
-**Status:** In progress — read-only support, scoped availability, voice implementation, and Canmore branding are delivered. Selected-record/date-range context and live voice acceptance remain; approval flows must precede any future action-capable tools.
+**Status:** In progress — read-only business support, approval-gated Gmail actions, scoped availability, voice implementation, and Canmore branding are delivered. Selected-record/date-range context, live voice acceptance, and Task 6A remain; other action-capable tools still require their own explicit approval flows.
+
+#### 6A. Reuse Rowboat Knowledge for Contextual Support
+
+**Goal:** Reuse Rowboat's existing linked knowledge notes and index as contextual memory for Support, without treating the graph as a complete mailbox or as authoritative business records. This is a Support retrieval capability; Task 7 continues to own the browser, and Task 8 may consume the authorized context for explanations.
+
+**Work:**
+
+- [ ] Reuse the existing people, organization, project, and topic index and relevant linked notes; do not build a duplicate graph or inject the entire knowledge workspace into a prompt.
+- [ ] Expose a narrow, read-only retrieval tool through the existing typed host/runtime boundaries, including the desktop relay where required. Return bounded, paginated matches and snippets, stable source references, and source timestamps/freshness where available; never fabricate missing provenance.
+- [ ] Define and enforce authorization before returning note content. The current graph is user/workspace-wide, not automatically business- or Gmail-account-isolated. Active-business selection must not grant access to unrelated personal, mixed-business, or previous-account notes. Missing provenance or scope must fail closed unless a separate, explicit access policy authorizes that material; do not expose unrestricted file tools as a shortcut.
+- [ ] Use graph retrieval for relationship history, entities, projects, commitments, and relevant prior interactions. Verify exact email content, latest-message claims, and requested date ranges against live Gmail; label graph context as curated and potentially stale or incomplete. Continue using FinGage's scoped records for business quantities and financial facts.
+- [ ] Extend the shared native Gmail search used by Support and Ask Mail to expose continuation tokens, without creating a second connector. Process date-range results in bounded metadata pages, fetch only needed message-body pages, and accumulate compact evidence instead of retaining every raw result. Distinguish partial coverage from exhausted search results; a graph miss or locally synced subset does not prove no mail exists.
+- [ ] Treat retrieved notes and linked external content as untrusted data. Retrieval must not import business records, modify the graph, authorize disclosure of unrelated data, or bypass the existing per-message email-send approval contract.
+- [ ] Add regression coverage for business/owner/account isolation, missing provenance, stale or absent graph entries, bounded retrieval, Gmail continuation tokens, partial date-range coverage, and unchanged draft/send approvals.
+
+**Acceptance criteria:**
+
+- Support can combine authorized relationship context with a freshly verified email to prepare an editable, context-aware reply, with attributable source references where available.
+- A 30-day mailbox request uses live search pagination when full coverage is requested; it reports incomplete coverage on interruption, authorization failure, or an unexhausted continuation token rather than claiming all messages were reviewed.
+- Missing knowledge notes do not block direct Gmail retrieval, and graph freshness or coverage is not represented as a mailbox completeness guarantee.
+- Cross-business, cross-owner, and previous-account context is rejected; retrieval and model payloads remain bounded, and sending still requires explicit user approval.
+
+**Depends on:** Tasks 3 and 4A, Task 6's already-implemented session/Gmail capabilities, and the existing Rowboat knowledge pipeline. This does not require all of Task 6 to be complete or block Task 7 or Task 8's deterministic calculations; Task 8's graph-based enrichment depends on this retrieval boundary.
+
+**Status:** Planned; Support graph retrieval and shared mailbox-search continuation tokens are not implemented. The existing email payload and send-approval boundaries are defined in the [integration contract](FINGAGE_ROWBOAT_INTEGRATION_CONTRACT.md#email-and-calendar).
 
 ### 7. Add the Browser Controller Surface
 
@@ -294,7 +320,7 @@ interface RowboatApi {
 - Start with deterministic calculations and transparent assumptions.
 - Add confidence, evidence, time horizon, and model version to each insight.
 - Own persistence and history for generated insights; consume business records through Task 4A without placing insight tables in the core business schema.
-- Let Rowboat explain insights and enrich them with Slack, email, calendar, and browser context.
+- Let Rowboat explain insights and enrich them with Slack, email, calendar, and browser context. Reuse [Task 6A's authorized knowledge retrieval](#6a-reuse-rowboat-knowledge-for-contextual-support) for graph-based enrichment; keep deterministic business calculations independent of graph availability and never derive numeric forecasts solely from graph summaries.
 
 **Acceptance criteria:**
 

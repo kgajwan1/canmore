@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { CalendarDays, CircleAlert, CircleHelp, Mail, Plug, Server, X } from 'lucide-react';
 import { rowboatHost } from '@x/shared';
+import { connectedGmailAccount } from '@/lib/mail-agent';
 
 const RowboatSupportAssistant = lazy(async () => {
   const module = await import('./RowboatSupportAssistant');
@@ -25,7 +26,7 @@ const SettingsDialog = lazy(async () => {
 const panelDetails: Record<rowboatHost.RowboatHostAction, { title: string; description: string; icon: typeof CircleHelp }> = {
   'support:open': {
     title: 'Canmore Support',
-    description: 'Ask about the business data visible in this workspace.',
+    description: 'Ask about your business or connected Gmail. Every email send requires approval.',
     icon: CircleHelp,
   },
   'support:send': {
@@ -62,23 +63,43 @@ const panelDetails: Record<rowboatHost.RowboatHostAction, { title: string; descr
 
 export function RowboatHostPanel() {
   const [event, setEvent] = useState<rowboatHost.RowboatHostEvent | null>(null);
-  const [supportSessions, setSupportSessions] = useState<ReadonlyMap<string | undefined, string>>(() => new Map());
+  const [supportSessions, setSupportSessions] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [supportMailbox, setSupportMailbox] = useState<{ businessId?: string; email: string | null } | null>(null);
   const supportBusinessId = event?.context?.businessId;
+  const isSupportAction = event?.action === 'support:open' || event?.action === 'support:send';
+  const supportScope = JSON.stringify([supportBusinessId ?? null, supportMailbox?.email?.toLowerCase() ?? null]);
   const rememberSupportSession = useCallback((sessionId: string) => {
-    setSupportSessions((current) => new Map(current).set(supportBusinessId, sessionId));
-  }, [supportBusinessId]);
+    setSupportSessions((current) => new Map(current).set(supportScope, sessionId));
+  }, [supportScope]);
+
+  useEffect(() => {
+    if (!isSupportAction) return;
+    let active = true;
+    void connectedGmailAccount().catch(() => null).then((email) => {
+      if (active) setSupportMailbox({ businessId: supportBusinessId, email });
+    });
+    return () => { active = false; };
+  }, [isSupportAction, supportBusinessId]);
 
   useEffect(() => {
     const handleHostAction = (nativeEvent: Event) => {
       const result = rowboatHost.RowboatHostEventSchema.safeParse(
         (nativeEvent as CustomEvent<unknown>).detail,
       );
-      if (result.success) setEvent(result.data);
+      if (result.success) {
+        if (result.data.action !== 'support:open' && result.data.action !== 'support:send') setSupportMailbox(null);
+        setEvent(result.data);
+      }
     };
 
     window.addEventListener('rowboat:host-action', handleHostAction);
     return () => window.removeEventListener('rowboat:host-action', handleHostAction);
   }, []);
+
+  const closePanel = () => {
+    setSupportMailbox(null);
+    setEvent(null);
+  };
 
   if (!event) return null;
 
@@ -89,7 +110,7 @@ export function RowboatHostPanel() {
           open
           defaultTab="mcp"
           onOpenChange={(open) => {
-            if (!open) setEvent(null);
+            if (!open) closePanel();
           }}
         />
       </Suspense>
@@ -98,7 +119,7 @@ export function RowboatHostPanel() {
 
   const details = panelDetails[event.action];
   const Icon = event.error ? CircleAlert : details.icon;
-  const isSupportAction = event.action === 'support:open' || event.action === 'support:send';
+  const supportMailboxReady = supportMailbox && supportMailbox.businessId === supportBusinessId;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-50 flex justify-end bg-transparent" role="presentation">
@@ -113,7 +134,7 @@ export function RowboatHostPanel() {
               <p className="mt-1 text-sm leading-5 text-slate-500">{event.error?.message ?? details.description}</p>
             </div>
           </div>
-          <button type="button" onClick={() => setEvent(null)} aria-label="Close Rowboat panel" className="p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <button type="button" onClick={closePanel} aria-label="Close Rowboat panel" className="p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
             <X size={18} />
           </button>
         </div>
@@ -182,13 +203,17 @@ export function RowboatHostPanel() {
           </div>
         )}
 
-        {isSupportAction && !event.error && (
+        {isSupportAction && !event.error && !supportMailboxReady && (
+          <p role="status" className="mt-5 text-sm text-slate-500">Checking support connections…</p>
+        )}
+        {isSupportAction && !event.error && supportMailboxReady && (
           <Suspense fallback={<div className="mt-5 text-sm text-slate-500" role="status">Loading support assistant…</div>}>
             <RowboatSupportAssistant
-              key={supportBusinessId ?? ''}
+              key={supportScope}
+              mailAccountEmail={supportMailbox.email}
               context={event.context ?? { screen: 'FinGage' }}
               initialMessage={event.action === 'support:send' ? event.message : undefined}
-              sessionId={supportSessions.get(supportBusinessId) ?? null}
+              sessionId={supportSessions.get(supportScope) ?? null}
               onSessionCreated={rememberSupportSession}
             />
           </Suspense>

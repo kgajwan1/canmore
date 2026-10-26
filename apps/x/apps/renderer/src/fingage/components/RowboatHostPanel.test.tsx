@@ -24,8 +24,9 @@ const { sessionCallbacks } = vi.hoisted(() => ({
 }));
 
 vi.mock('./RowboatSupportAssistant', () => ({
-  RowboatSupportAssistant: ({ context, sessionId, onSessionCreated }: {
+  RowboatSupportAssistant: ({ context, sessionId, onSessionCreated, mailAccountEmail }: {
     context: { screen: string; businessId?: string };
+    mailAccountEmail: string | null;
     sessionId: string | null;
     onSessionCreated: (sessionId: string) => void;
   }) => {
@@ -35,6 +36,7 @@ vi.mock('./RowboatSupportAssistant', () => ({
       <div>
         <div>Support chat for {context.screen}</div>
         <output aria-label="Support session">{sessionId ?? 'new session'}</output>
+        <output aria-label="Support mailbox">{mailAccountEmail ?? 'unavailable'}</output>
         <input aria-label="Support draft" value={draft} onChange={(event) => setDraft(event.target.value)} />
       </div>
     );
@@ -50,7 +52,16 @@ async function openSupport(businessId?: string, screenName = 'inventory') {
 }
 
 describe('RowboatHostPanel', () => {
-  beforeEach(() => sessionCallbacks.clear());
+  let accountEmail: string | null;
+  beforeEach(() => {
+    sessionCallbacks.clear();
+    accountEmail = null;
+    Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke: vi.fn(async (channel: string) => {
+      if (channel === 'oauth:getState') return { config: { google: { connected: true } } };
+      if (channel === 'gmail:getConnectionStatus') return { connected: !!accountEmail, hasRequiredScope: true, missingScopes: [], email: accountEmail };
+      throw new Error(`Unexpected IPC call: ${channel}`);
+    }) } });
+  });
   afterEach(cleanup);
 
   it('opens the support panel with supplied context', async () => {
@@ -110,6 +121,50 @@ describe('RowboatHostPanel', () => {
     expect(screen.getByRole('textbox', { name: 'Support draft' })).toHaveValue('');
     await openSupport('business-b');
     expect(screen.getByLabelText('Support session')).toHaveTextContent('session-b');
+  });
+
+  it('isolates support conversations by Gmail account as well as business', async () => {
+    accountEmail = 'first@example.com';
+    render(<RowboatHostPanel />);
+    await openSupport('business-a');
+    expect(screen.getByLabelText('Support mailbox')).toHaveTextContent(accountEmail);
+    act(() => sessionCallbacks.get('business-a')?.('first-session'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close Rowboat panel' }));
+    accountEmail = 'second@example.com';
+    await openSupport('business-a');
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('new session');
+    const finishSecondSession = sessionCallbacks.get('business-a');
+    fireEvent.click(screen.getByRole('button', { name: 'Close Rowboat panel' }));
+    accountEmail = 'FIRST@example.com';
+    await openSupport('business-a');
+    act(() => finishSecondSession?.('second-session'));
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('first-session');
+    fireEvent.click(screen.getByRole('button', { name: 'Close Rowboat panel' }));
+    accountEmail = 'second@example.com';
+    await openSupport('business-a');
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('second-session');
+    await openSupport('business-b');
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('new session');
+  });
+
+  it('falls back to business-only support when Gmail cannot be checked', async () => {
+    vi.mocked(window.ipc.invoke).mockRejectedValue(new Error('Gmail unavailable'));
+    render(<RowboatHostPanel />);
+    await openSupport('business-a');
+    expect(screen.getByLabelText('Support mailbox')).toHaveTextContent('unavailable');
+    expect(screen.getByText('Support chat for inventory')).toBeInTheDocument();
+  });
+
+  it('does not show a previous mailbox conversation after Gmail disconnects', async () => {
+    accountEmail = 'first@example.com';
+    render(<RowboatHostPanel />);
+    await openSupport('business-a');
+    act(() => sessionCallbacks.get('business-a')?.('mail-session'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close Rowboat panel' }));
+    accountEmail = null;
+    await openSupport('business-a');
+    expect(screen.getByLabelText('Support session')).toHaveTextContent('new session');
+    expect(screen.getByLabelText('Support mailbox')).toHaveTextContent('unavailable');
   });
 
   it('associates a late session creation with its original business', async () => {

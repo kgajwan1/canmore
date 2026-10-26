@@ -450,6 +450,7 @@ async function parseThreadSnapshot(
     threadId: string,
     threadData: gmail.Schema$Thread,
     gmailClient: gmail.Gmail,
+    includeBodyHtml: boolean = true,
 ): Promise<EmailThreadSnapshot | null> {
     const messages = threadData.messages;
     if (!messages || messages.length === 0) return null;
@@ -467,7 +468,7 @@ async function parseThreadSnapshot(
         const parts = msg.payload ? extractBodyParts(msg.payload) : { text: '', html: '' };
         const body = msg.payload ? normalizeBody(getBody(msg.payload)) : '';
         let bodyHtml: string | undefined;
-        if (parts.html && msg.payload && msg.id) {
+        if (includeBodyHtml && parts.html && msg.payload && msg.id) {
             try {
                 bodyHtml = await inlineCidImages(gmailClient, msg.id, msg.payload, parts.html);
             } catch (err) {
@@ -2082,14 +2083,14 @@ export async function listDraftThreads(): Promise<{ threads: EmailThreadSnapshot
     }
 }
 
-export async function readThread(threadId: string, expectedAccountEmail?: string): Promise<{ thread?: EmailThreadSnapshot; error?: string }> {
+export async function readThread(threadId: string, expectedAccountEmail?: string, opts: { includeBodyHtml?: boolean } = {}): Promise<{ thread?: EmailThreadSnapshot; error?: string }> {
     try {
         const auth = await GoogleClientFactory.getClient();
         if (!auth) return { error: 'Gmail is not connected.' };
         if (expectedAccountEmail) await verifiedGmailAddress(auth, expectedAccountEmail);
         const client = GoogleClientFactory.gmailClient(auth);
         const response = await client.users.threads.get({ userId: 'me', id: threadId, format: 'full' });
-        const thread = await parseThreadSnapshot(threadId, response.data, client);
+        const thread = await parseThreadSnapshot(threadId, response.data, client, opts.includeBodyHtml ?? true);
         return thread ? { thread } : { error: 'The Gmail thread has no readable messages.' };
     } catch (error) {
         return { error: error instanceof Error ? error.message : 'The Gmail thread could not be read.' };
@@ -2103,7 +2104,7 @@ export async function readThread(threadId: string, expectedAccountEmail?: string
  * result — are instant. Reuses the inbox cache when a thread is already synced
  * there. No AI classification.
  */
-export async function searchThreads(query: string, opts: { limit?: number; expectedAccountEmail?: string } = {}): Promise<SearchResult> {
+export async function searchThreads(query: string, opts: { limit?: number; expectedAccountEmail?: string; summaryOnly?: boolean } = {}): Promise<SearchResult> {
     const q = query.trim();
     if (!q) return { threads: [] };
     try {
@@ -2119,21 +2120,28 @@ export async function searchThreads(query: string, opts: { limit?: number; expec
             .map((t) => t.id)
             .filter((id): id is string => Boolean(id));
 
+        const fetchErrors: string[] = [];
         const built = await Promise.all(ids.map(async (threadId) => {
             // 2026-10-23: Ask Mail bypasses the shared cache to bind reads to its verified mailbox.
-            if (!opts.expectedAccountEmail) {
+            if (!opts.expectedAccountEmail && !opts.summaryOnly) {
                 const inboxCached = readCachedSnapshot(threadId);
                 if (inboxCached?.snapshot) return inboxCached.snapshot;
                 const indexed = readSearchSnapshot(threadId);
                 if (indexed?.snapshot) return indexed.snapshot;
             }
             try {
-                const threadData = await gmailClient.users.threads.get({ userId: 'me', id: threadId, format: 'full' });
-                const snapshot = await parseThreadSnapshot(threadId, threadData.data, gmailClient);
-                if (snapshot) writeSearchSnapshot(threadId, threadData.data.historyId || '', snapshot, 'gmail');
+                const threadData = await gmailClient.users.threads.get({
+                    userId: 'me',
+                    id: threadId,
+                    format: opts.summaryOnly ? 'metadata' : 'full',
+                    ...(opts.summaryOnly ? { metadataHeaders: ['From', 'To', 'Date', 'Subject', 'Message-ID'] } : {}),
+                });
+                const snapshot = await parseThreadSnapshot(threadId, threadData.data, gmailClient, !opts.summaryOnly);
+                if (snapshot && !opts.summaryOnly) writeSearchSnapshot(threadId, threadData.data.historyId || '', snapshot, 'gmail');
                 return snapshot;
             } catch (err) {
                 console.warn(`[Gmail search] fetch failed for ${threadId}:`, err);
+                fetchErrors.push(err instanceof Error ? err.message.slice(0, 1000) : 'The Gmail thread could not be retrieved.');
                 return null;
             }
         }));
@@ -2145,7 +2153,10 @@ export async function searchThreads(query: string, opts: { limit?: number; expec
             const db = b.date ? Date.parse(b.date) : 0;
             return (Number.isFinite(db) ? db : 0) - (Number.isFinite(da) ? da : 0);
         });
-        return { threads };
+        return {
+            threads,
+            ...(fetchErrors.length ? { error: `Gmail search results are incomplete: ${fetchErrors.length} matching thread(s) could not be retrieved. ${fetchErrors[0]}` } : {}),
+        };
     } catch (err) {
         return { threads: [], error: err instanceof Error ? err.message : String(err) };
     }

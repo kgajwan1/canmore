@@ -31,13 +31,38 @@ describe('native Gmail tools', () => {
 
     it('searches the verified account with a bounded result limit', async () => {
         await expect(gmailTools.gmail_search_mail.execute({ accountEmail: email.toUpperCase(), query: 'from:supplier@example.com' }, context())).resolves.toEqual({ threads: [] });
-        expect(gmail.searchThreads).toHaveBeenCalledExactlyOnceWith('from:supplier@example.com', { limit: 5, expectedAccountEmail: email.toUpperCase() });
+        expect(gmail.searchThreads).toHaveBeenCalledExactlyOnceWith('from:supplier@example.com', { limit: 5, expectedAccountEmail: email.toUpperCase(), summaryOnly: true });
         expect(gmailTools.gmail_search_mail.inputSchema.safeParse({ accountEmail: email, query: 'invoice', limit: 11 }).success).toBe(false);
     });
 
     it('reads a fresh thread and preserves provider failures', async () => {
         await expect(gmailTools.gmail_read_thread.execute({ accountEmail: email, threadId: 'thread-1' }, context())).resolves.toEqual({ error: 'Thread no longer exists.' });
-        expect(gmail.readThread).toHaveBeenCalledExactlyOnceWith('thread-1', email);
+        expect(gmail.readThread).toHaveBeenCalledExactlyOnceWith('thread-1', email, { includeBodyHtml: false });
+    });
+
+    it('projects search results and thread reads into bounded model context', async () => {
+        const thread = { threadId: 'thread-1', threadUrl: 'https://mail.google.com/#all/thread-1', latest_email: 'body'.repeat(100000), messages: [{ id: 'message-1', body: 'body'.repeat(100000), bodyHtml: '<html>'.repeat(1000000) }] };
+        vi.mocked(gmail.searchThreads).mockResolvedValue({ threads: [thread] });
+        vi.mocked(gmail.readThread).mockResolvedValue({ thread });
+        const search = await gmailTools.gmail_search_mail.execute({ accountEmail: email, query: 'in:inbox', limit: 1 }, context());
+        expect(JSON.stringify(search).length).toBeLessThan(1000);
+        expect(search).toMatchObject({ threads: [{ threadId: 'thread-1', latestMessageId: 'message-1' }] });
+        const read = await gmailTools.gmail_read_thread.execute({ accountEmail: email, threadId: 'thread-1', messageId: 'message-1', bodyOffset: 8000 }, context());
+        expect(JSON.stringify(read).length).toBeLessThan(10000);
+        expect(read).toMatchObject({ thread: { messages: [{ id: 'message-1', bodyOffset: 8000, nextBodyOffset: 16000 }] } });
+        expect(JSON.stringify(read)).not.toContain('bodyHtml');
+        expect(gmail.sendThreadReply).not.toHaveBeenCalled();
+    });
+
+    it('validates thread/body pagination instead of allowing ambiguous or negative offsets', () => {
+        const schema = gmailTools.gmail_read_thread.inputSchema;
+        const input = { accountEmail: email, threadId: 'thread-1' };
+        expect(schema.safeParse(input).success).toBe(true);
+        expect(schema.safeParse({ ...input, messageOffset: 3 }).success).toBe(true);
+        expect(schema.safeParse({ ...input, messageId: 'message-1', bodyOffset: 8000 }).success).toBe(true);
+        expect(schema.safeParse({ ...input, bodyOffset: 8000 }).success).toBe(false);
+        expect(schema.safeParse({ ...input, messageOffset: -1 }).success).toBe(false);
+        expect(schema.safeParse({ ...input, messageId: 'message-1', bodyOffset: -1 }).success).toBe(false);
     });
 
     it('prepares a draft without sending and does not pass account identity into message headers', async () => {

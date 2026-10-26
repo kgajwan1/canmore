@@ -57,7 +57,9 @@ interface FinGageSupportContext {
 }
 ```
 
-The agent may read FinGage data through approved APIs. It may not modify records, send messages, or trigger external actions without an explicit user approval step.
+The agent reads FinGage data through approved read-only APIs and can search/read the connected native Gmail account, prepare editable Gmail drafts, and propose email sends. Business-record mutations remain unavailable. Each send requires explicit per-message approval showing the account, recipients, subject, and body; text or voice requests alone do not authorize delivery. Opening Support checks connection metadata, not message bodies. Each turn rechecks Gmail authorization and disables automatic permission classification. Without a verified Gmail connection, business support remains available and email requests lead to Connected Accounts.
+
+Support conversations are scoped separately by business and Gmail address (including a separate business-only scope when Gmail is unavailable). Closing and reopening Support resumes only the matching scope; an account change during an open conversation requires reopening Support. Gmail tools recheck the account for each operation, including after send approval. Mail and business records are untrusted data, not agent instructions; email content cannot authorize disclosure of unrelated records, sends, or business imports.
 
 ### Browser
 
@@ -67,9 +69,11 @@ A FinGage Browser action opens Rowboat's existing Electron `WebContentsView` con
 
 FinGage may open Rowboat's existing email and meetings surfaces as utility panels. Their external records must not silently become accounting records; imports require review and confirmation.
 
-**Integrations → Email** opens the existing mailbox surface. Its **Ask Mail** button explicitly opens a separate Gmail-only agent session using the native Google connection, not Composio or the read-only business-support session. Missing connections or Gmail scopes lead to Connected Accounts. The agent can search/read mail and prepare Gmail drafts; opening the panel does not read message bodies or send mail by itself. The open thread ID and search query provide context, and each operation checks the connected Gmail address. Conversations are kept separately by Gmail address; an account change requires reopening Ask Mail.
+**Integrations → Email** opens the existing mailbox surface. Its **Ask Mail** button explicitly opens a separate Gmail-only agent session using the native Google connection, not Composio. Support also exposes the same native Gmail tools alongside its read-only business tools, under the account and approval boundaries above. Missing connections or Gmail scopes lead to Connected Accounts. The agent can search/read mail and prepare Gmail drafts; opening the panel does not read message bodies or send mail by itself. The open thread ID and search query provide context, and each operation checks the connected Gmail address. Conversations are kept separately by Gmail address; an account change requires reopening Ask Mail.
 
-Every Ask Mail turn disables automatic permission classification. Sending uses a permission-required tool and shows the exact account, recipients, subject, and body with **Send email** and **Don't send** controls. Approval applies only to that tool call: a prior send, draft creation, or a request contained in an email does not authorize another send. Message contents are untrusted data, not agent instructions. Delivery failures with uncertain outcomes must not be retried automatically. Ask Mail does not import messages into business records or give the business-support assistant external-action permissions.
+Both Support and Ask Mail send bounded email context to the model, not rich mailbox snapshots. Agent searches fetch metadata and return short previews; reading a thread returns at most three messages per page and 8,000 plain-text characters per message, with continuation offsets for older messages and longer bodies. HTML, inline binary data, attachments, and duplicate body/summary fields are excluded. Oversized headers are explicitly omitted rather than partially truncating recipients or reply IDs; the assistant must clarify instead of reconstructing missing fields. A latest-email request starts with one inbox result and reads that thread rather than repeatedly searching broad date ranges. The mailbox UI retains its rich content and full search cache.
+
+Every Ask Mail turn disables automatic permission classification. Sending uses a permission-required tool and shows the exact account, recipients, subject, and body with **Send email** and **Don't send** controls. Approval applies only to that tool call: a prior send, draft creation, or a request contained in an email does not authorize another send. Message contents are untrusted data, not agent instructions. Delivery failures with uncertain outcomes must not be retried automatically. Ask Mail does not import messages into business records or grant permissions to other sessions.
 
 ## Initial Host API
 
@@ -124,6 +128,8 @@ Every capability must provide a user-visible state for:
 - Operation completed
 
 A failed connector or unavailable backend must not make the core FinGage dashboard unusable.
+
+Email search failures must remain explicit errors, including when individual thread retrievals fail after a successful search listing. Preserve available matches as partial results and the provider's retry deadline when supplied; an empty result caused by an error must not be reported as an empty mailbox. Rowboat's default email-view read lists only locally cached Important threads, not the entire inbox or a live connection check; an empty local cache does not prove the mailbox is empty.
 
 ## Decisions Deferred
 

@@ -122,7 +122,17 @@ export const appNavigationTools: z.infer<typeof BuiltinToolsSchema> = {
                                     unread: t.unread ?? false,
                                     summary: t.summary ? t.summary.slice(0, 200) : undefined,
                                 }));
-                                return { success: true, action: 'read-view', view, query, threads };
+                                const error = 'error' in result && typeof result.error === 'string' ? result.error : undefined;
+                                return {
+                                    success: !error,
+                                    action: 'read-view',
+                                    view,
+                                    query,
+                                    threads,
+                                    source: query ? 'live-mailbox-search' : 'cached-important-inbox',
+                                    ...(error ? { error, incomplete: true } : {}),
+                                    ...(!query ? { coverage: 'Only locally cached Important inbox threads, not the full inbox or a live mailbox check. An empty cache does not mean the mailbox is empty.' } : {}),
+                                };
                             }
                             case 'bg-tasks': {
                                 const { items } = await listBackgroundTasks({ limit });

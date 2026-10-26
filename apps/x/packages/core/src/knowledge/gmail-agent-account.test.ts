@@ -10,7 +10,7 @@ const message = { to: 'recipient@example.com', subject: 'Update', bodyText: 'Ple
 let api: {
     users: {
         getProfile: ReturnType<typeof vi.fn>;
-        messages: { list: ReturnType<typeof vi.fn>; send: ReturnType<typeof vi.fn> };
+        messages: { list: ReturnType<typeof vi.fn>; send: ReturnType<typeof vi.fn>; attachments: { get: ReturnType<typeof vi.fn> } };
         threads: { get: ReturnType<typeof vi.fn>; list: ReturnType<typeof vi.fn> };
         drafts: { create: ReturnType<typeof vi.fn> };
     };
@@ -19,7 +19,7 @@ let api: {
 beforeEach(() => {
     api = { users: {
         getProfile: vi.fn().mockResolvedValue({ data: { emailAddress: email } }),
-        messages: { list: vi.fn().mockResolvedValue({ data: { messages: [] } }), send: vi.fn().mockResolvedValue({ data: { id: 'sent-message' } }) },
+        messages: { list: vi.fn().mockResolvedValue({ data: { messages: [] } }), send: vi.fn().mockResolvedValue({ data: { id: 'sent-message' } }), attachments: { get: vi.fn().mockResolvedValue({ data: { data: Buffer.from('image').toString('base64url') } }) } },
         threads: { get: vi.fn().mockRejectedValue(new Error('Thread not found')), list: vi.fn().mockResolvedValue({ data: { threads: [] } }) },
         drafts: { create: vi.fn().mockResolvedValue({ data: { id: 'draft-1' } }) },
     } }
@@ -74,6 +74,60 @@ describe('Gmail agent account verification', () => {
         expect(api.users.threads.get).toHaveBeenCalledExactlyOnceWith({ userId: 'me', id: 'thread-1', format: 'full' });
         expect(inboxCache).not.toHaveBeenCalled();
         expect(searchCache).not.toHaveBeenCalled();
+    });
+
+    it('uses metadata-only agent searches without replacing full mailbox search snapshots', async () => {
+        api.users.threads.list.mockResolvedValue({ data: { threads: [{ id: 'thread-1' }] } });
+        api.users.threads.get.mockResolvedValue({ data: { messages: [{ id: 'message-1', snippet: 'Delivery update', payload: { headers: [{ name: 'From', value: 'sender@example.com' }, { name: 'Subject', value: 'Update' }] } }] } });
+        vi.spyOn(store, 'readCachedSnapshot').mockReturnValue(null);
+        const writeCache = vi.spyOn(store, 'writeSearchSnapshot').mockImplementation(() => undefined);
+        const result = await searchThreads('in:inbox', { expectedAccountEmail: email, limit: 1, summaryOnly: true });
+        expect(api.users.threads.get).toHaveBeenCalledExactlyOnceWith({ userId: 'me', id: 'thread-1', format: 'metadata', metadataHeaders: ['From', 'To', 'Date', 'Subject', 'Message-ID'] });
+        expect(result.threads[0]).toMatchObject({ threadId: 'thread-1', subject: 'Update', preview: 'Delivery update' });
+        expect(writeCache).not.toHaveBeenCalled();
+        expect(api.users.messages.attachments.get).not.toHaveBeenCalled();
+    });
+
+    it('skips image downloads for plain-text agent reads while preserving rich mailbox reads', async () => {
+        vi.spyOn(store, 'readCachedSnapshot').mockReturnValue(null);
+        api.users.threads.get.mockResolvedValue({ data: { messages: [{ id: 'message-1', payload: {
+            mimeType: 'multipart/related', headers: [{ name: 'Subject', value: 'Update' }],
+            parts: [
+                { mimeType: 'text/plain', body: { data: Buffer.from('Please confirm delivery.').toString('base64url') } },
+                { mimeType: 'text/html', body: { data: Buffer.from('<p>Please confirm delivery.</p><img src="cid:photo">').toString('base64url') } },
+                { mimeType: 'image/png', filename: 'photo.png', headers: [{ name: 'Content-ID', value: '<photo>' }], body: { attachmentId: 'attachment-1' } },
+            ],
+        } }] } });
+        const agent = await readThread('thread-1', email, { includeBodyHtml: false });
+        expect(agent.thread?.messages[0].body).toContain('Please confirm delivery.');
+        expect(agent.thread?.messages[0].bodyHtml).toBeUndefined();
+        expect(api.users.messages.attachments.get).not.toHaveBeenCalled();
+        const mailbox = await readThread('thread-1', email);
+        expect(mailbox.thread?.messages[0].bodyHtml).toContain('data:image/png;base64,');
+        expect(api.users.messages.attachments.get).toHaveBeenCalledOnce();
+    });
+
+    it.each([false, true])('reports incomplete results when Gmail thread fetches are rate-limited (all failed: %s)', async (allFailed) => {
+        const error = 'User-rate limit exceeded. Retry after 2026-10-26T22:51:38.553Z';
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        vi.spyOn(store, 'readCachedSnapshot').mockReturnValue(null);
+        api.users.threads.list.mockResolvedValue({ data: { threads: [{ id: 'thread-1' }, { id: 'thread-2' }] } });
+        api.users.threads.get.mockImplementation(async ({ id }: { id: string }) => {
+            if (allFailed || id === 'thread-1') throw new Error(error);
+            return { data: { messages: [{ id: 'message-2', snippet: 'Delivery', payload: { headers: [{ name: 'Subject', value: 'Delivery' }] } }] } };
+        });
+        const result = await searchThreads('in:inbox', { expectedAccountEmail: email, summaryOnly: true });
+        expect(result.threads).toHaveLength(allFailed ? 0 : 1);
+        expect(result.error).toContain('results are incomplete');
+        expect(result.error).toContain(error);
+        expect(api.users.threads.get).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns provider listing errors instead of a successful no-match search', async () => {
+        const error = 'User-rate limit exceeded. Retry after 2026-10-26T22:51:38.553Z';
+        api.users.threads.list.mockRejectedValue(new Error(error));
+        await expect(searchThreads('in:anywhere', { expectedAccountEmail: email, summaryOnly: true })).resolves.toEqual({ threads: [], error });
+        expect(api.users.threads.get).not.toHaveBeenCalled();
     });
 
     it('preserves legacy search behavior when no expected account is supplied', async () => {

@@ -3,18 +3,7 @@ import { ArrowUp, LoaderCircle, Sparkles, X } from 'lucide-react'
 import { useSessionChat } from '@/hooks/useSessionChat'
 import { ChatSessionPane } from '@/components/chat-session'
 import { createEmptyChatTabViewState } from '@/lib/chat-conversation'
-import { mailAgentConfig } from '@/lib/mail-agent'
-
-
-async function connectedGmailAccount(): Promise<string | null> {
-  const [oauth, status] = await Promise.all([
-    window.ipc.invoke('oauth:getState', null),
-    window.ipc.invoke('gmail:getConnectionStatus', {}),
-  ])
-  if (!oauth.config.google?.connected || !status.connected || !status.hasRequiredScope) return null
-  if (!status.email) throw new Error('The connected Gmail address could not be verified. Reconnect Gmail and try again.')
-  return status.email
-}
+import { connectedGmailAccount, mailAgentConfig } from '@/lib/mail-agent'
 
 export function AskMailButton({ threadId, searchQuery, onConnect }: {
   threadId?: string | null
