@@ -102,6 +102,14 @@ describe('native Gmail tools', () => {
         expect(gmail.sendThreadReply).not.toHaveBeenCalled();
     });
 
+    it('reports verification throttling instead of asking for reconnection or attempting another Gmail call', async () => {
+        const error = 'Gmail is temporarily rate-limited. Mailbox reads are paused; reconnecting is not required.';
+        vi.mocked(gmail.getConnectionStatus).mockResolvedValue({ connected: true, hasRequiredScope: true, missingScopes: [], email: null, error });
+        await expect(gmailTools.gmail_send_mail.execute(message, context())).resolves.toEqual({ error });
+        expect(gmail.sendThreadReply).not.toHaveBeenCalled();
+        expect(gmail.searchThreads).not.toHaveBeenCalled();
+    });
+
     it('does not execute mail operations outside an active session', async () => {
         await expect(gmailTools.gmail_send_mail.execute(message)).resolves.toMatchObject({ error: expect.stringContaining('Open Ask Mail') });
         expect(gmail.getConnectionStatus).not.toHaveBeenCalled();

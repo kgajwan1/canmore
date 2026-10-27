@@ -29,6 +29,7 @@ async function withAccount(
     try {
         context.signal.throwIfAborted();
         const status = await gmail.getConnectionStatus();
+        if (status.error) return { error: status.error };
         if (!status.connected || !status.hasRequiredScope || !status.email) {
             return { error: 'Connect or reconnect Gmail in Connected Accounts before using Ask Mail or Canmore Support.' };
         }

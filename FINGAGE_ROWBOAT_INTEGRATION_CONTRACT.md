@@ -129,6 +129,10 @@ Every capability must provide a user-visible state for:
 
 A failed connector or unavailable backend must not make the core FinGage dashboard unusable.
 
+All Gmail SDK reads, including interactive searches, status/profile checks, attachment reads, and background sync, honor the same provider cooldown. A read throttle is recorded before queued reads can start; read starts are paced to at most five per second with at most two in flight per native process. Deadline-only records are shared by native processes using the same work directory and credential grant, survive restarts, and contain no OAuth tokens or message content. A successful cheap profile check cannot clear an active deadline; blocked local reads do not extend it. Rotating an access token retains the grant's cooldown, while a different credential grant is isolated. Remote runtimes with different work directories do not share these files.
+
+Temporary account-verification failures preserve the connected credential state and expose the provider error/retry time to Support and Ask Mail instead of requesting reconnection or claiming the mailbox is empty. Gmail tools remain disabled when the account cannot be freshly verified. Explicit mutations stay outside the read queue, without changing their permission requirements or authorizing automatic retries of uncertain sends.
+
 Email search failures must remain explicit errors, including when individual thread retrievals fail after a successful search listing. Preserve available matches as partial results and the provider's retry deadline when supplied; an empty result caused by an error must not be reported as an empty mailbox. Rowboat's default email-view read lists only locally cached Important threads, not the entire inbox or a live connection check; an empty local cache does not prove the mailbox is empty.
 
 ## Decisions Deferred

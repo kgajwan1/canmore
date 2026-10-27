@@ -1,11 +1,18 @@
 import { OAuth2Client } from 'google-auth-library';
-import { google, gmail_v1 } from 'googleapis';
+import { google, gmail_v1, type Common } from 'googleapis';
+import { createHash, randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { WorkDir } from '../config/config.js';
+import { GmailReadCoordinator } from './gmail-read-coordinator.js';
 import {
     IN_REQUEST_RETRY_FALLBACK_MS,
     gmailCooldownInfo,
     inRequestRetryWaitMs,
     isRateLimitError,
     noteGmailRateLimit,
+    adoptGmailCooldown,
+    resetGmailRateLimitState,
+    rateLimitDeadlineMs,
 } from './gmail-rate-limit.js';
 import container from '../di/container.js';
 import { IOAuthRepo } from '../auth/repo.js';
@@ -69,6 +76,31 @@ export class GoogleClientFactory {
      * is a thin synchronous wrapper around getClientInner().
      */
     private static inFlightClient: Promise<OAuth2Client | null> | null = null;
+    private static readCoordinators = new WeakMap<OAuth2Client, GmailReadCoordinator>();
+    private static activeReads: { scope: string; coordinator: GmailReadCoordinator } | null = null;
+
+    private static readCoordinator(auth: OAuth2Client): GmailReadCoordinator {
+        const existing = this.readCoordinators.get(auth);
+        if (existing) return existing;
+        const tokens = this.cache.client === auth ? this.cache.tokens : auth.credentials;
+        const scope = createHash('sha256').update(tokens?.refresh_token || tokens?.access_token || randomUUID()).digest('hex');
+        let coordinator = this.activeReads?.scope === scope ? this.activeReads.coordinator : undefined;
+        if (!coordinator) {
+            coordinator = new GmailReadCoordinator({
+                directory: path.join(WorkDir, 'cache', 'gmail-cooldowns'),
+                scope,
+                onCooldown: ({ until, source }) => {
+                    if (this.activeReads?.scope === scope) adoptGmailCooldown(until, source);
+                },
+            });
+        }
+        this.readCoordinators.set(auth, coordinator);
+        if (this.cache.client === auth && this.activeReads?.scope !== scope) {
+            resetGmailRateLimitState();
+            this.activeReads = { scope, coordinator };
+        }
+        return coordinator;
+    }
 
     private static async resolveByokCredentials(): Promise<{ clientId: string; clientSecret?: string }> {
         const oauthRepo = container.resolve<IOAuthRepo>('oauthRepo');
@@ -217,6 +249,7 @@ export class GoogleClientFactory {
         this.cache.mode = mode;
         this.cache.tokens = tokens;
         this.cache.client = client;
+        this.readCoordinator(client);
         return client;
     }
 
@@ -272,6 +305,8 @@ export class GoogleClientFactory {
         this.cache.tokens = null;
         this.cache.clientId = null;
         this.cache.clientSecret = null;
+        this.activeReads = null;
+        resetGmailRateLimitState();
     }
 
     /**
@@ -337,32 +372,47 @@ export class GoogleClientFactory {
     }
 
     /**
-     * Gmail API client with rate-limit retry — parity with Outlook's
-     * graphFetch (outlook-client-factory.ts): one retry per request on a
-     * throttled response, waiting out the deadline Gmail names (Retry-After
-     * header or the "Retry after <timestamp>" in the error message) when it
-     * fits under the in-request cap. gaxios' stock retry can't express this —
-     * its delay formula never reads Retry-After, and its default method list
-     * excludes POST, which modify/trash/send all use — so both hooks are
-     * custom.
-     *
-     * A request that will fail anyway — retry spent, or the deadline outlasts
-     * the cap — arms the cross-cycle cooldown (gmail-rate-limit.ts) on its way
-     * out, so the background sync loops stop re-tripping the quota every tick.
+     * 2026-10-26: Gate all Gmail reads at the SDK transport so interactive
+     * callers and queued searches cannot bypass background-loop cooldowns.
+     * Record a throttle before releasing the read permit; otherwise the next
+     * queued request races ahead of gaxios' status validation/retry hook.
+     * Explicit mutations retain their existing single short rate-limit retry.
      */
     static gmailClient(auth: OAuth2Client): gmail_v1.Gmail {
+        const coordinator = this.readCoordinator(auth);
+        const observeRateLimit = (error: Common.GaxiosError) => {
+            const deadline = rateLimitDeadlineMs(error);
+            const active = this.activeReads?.coordinator === coordinator;
+            const until = active ? noteGmailRateLimit(error) : deadline ?? Date.now() + 60_000;
+            coordinator.observe(until, active ? gmailCooldownInfo()?.source ?? 'default' : deadline ? 'gmail' : 'default');
+            console.warn(`[Gmail] rate limited — mailbox reads paused until ${new Date(until).toISOString()}`);
+        };
         return google.gmail({
             version: 'v1',
             auth,
+            adapter: async (options, defaultAdapter) => {
+                const request = async () => {
+                    const response = await defaultAdapter(options);
+                    const data = response.data as { error?: { message?: string } } | string | undefined;
+                    const error = {
+                        response,
+                        status: response.status,
+                        message: typeof data === 'string' ? data : data?.error?.message ?? '',
+                    } as Common.GaxiosError;
+                    if (isRateLimitError(error)) observeRateLimit(error);
+                    return response;
+                };
+                return /^(GET|HEAD)$/i.test(options.method ?? 'GET')
+                    ? coordinator.read(request, options.signal)
+                    : request();
+            },
             retryConfig: {
                 retry: 1,
                 shouldRetry: (err) => {
                     if (!isRateLimitError(err)) return false;
+                    if (/^(GET|HEAD)$/i.test(err.config.method ?? 'GET')) return false;
                     const attempt = err.config.retryConfig?.currentRetryAttempt ?? 0;
                     if (attempt < 1 && inRequestRetryWaitMs(err) !== null) return true;
-                    const until = noteGmailRateLimit(err);
-                    const source = gmailCooldownInfo()?.source === 'gmail' ? "Gmail's stated deadline" : 'default backoff';
-                    console.warn(`[Gmail] rate limited — cooling down until ${new Date(until).toISOString()} (${source})`);
                     return false;
                 },
                 retryBackoff: (err) => {

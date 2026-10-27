@@ -121,6 +121,21 @@ describe('Ask Mail', () => {
     expect(window.ipc.invoke).not.toHaveBeenCalledWith('gmail:sendReply', expect.anything())
   })
 
+  it('shows a provider cooldown without opening reconnect settings or a mail session', async () => {
+    const error = 'Gmail is temporarily rate-limited. Retry after 2026-10-27T00:00:00.000Z. Mailbox reads are paused; reconnecting is not required.'
+    const invoke = vi.mocked(window.ipc.invoke)
+    const original = invoke.getMockImplementation()!
+    invoke.mockImplementation((channel, input) => channel === 'gmail:getConnectionStatus'
+      ? Promise.resolve({ connected: true, hasRequiredScope: true, missingScopes: [], email: null, error })
+      : original(channel, input))
+    const onConnect = vi.fn()
+    render(<AskMailButton onConnect={onConnect} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Mail' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(error)
+    expect(onConnect).not.toHaveBeenCalled()
+    expect(window.ipc.invoke).not.toHaveBeenCalledWith('sessions:create', expect.anything())
+  })
+
   it('shows connection errors and permits another access check', async () => {
     vi.mocked(window.ipc.invoke).mockRejectedValueOnce(new Error('Connection unavailable'))
     render(<AskMailButton onConnect={vi.fn()} />)

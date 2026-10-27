@@ -37,6 +37,13 @@ describe('Gmail agent account verification', () => {
         expect(api.users.getProfile).toHaveBeenCalledTimes(2);
     });
 
+    it('preserves temporary profile failures without claiming credentials are disconnected', async () => {
+        const error = 'Gmail is temporarily rate-limited. Retry after 2026-10-27T00:00:00.000Z. Mailbox reads are paused; reconnecting is not required.';
+        api.users.getProfile.mockRejectedValue(new Error(error));
+        await expect(getConnectionStatus()).resolves.toMatchObject({ connected: true, hasRequiredScope: true, email: null, error });
+        expect(api.users.getProfile).toHaveBeenCalledOnce();
+    });
+
     it('checks the account on the exact Gmail client used for a send', async () => {
         expect(await sendThreadReply(message)).toEqual({ messageId: 'sent-message' });
         expect(api.users.getProfile).toHaveBeenCalledWith({ userId: 'me' });

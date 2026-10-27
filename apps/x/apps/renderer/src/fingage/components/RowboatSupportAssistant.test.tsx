@@ -277,6 +277,27 @@ describe('RowboatSupportAssistant', () => {
     expect(openConnections).toHaveBeenCalledOnce();
   });
 
+  it('keeps business support available and reports a Gmail cooldown rather than suggesting reconnection', async () => {
+    const error = 'Gmail is temporarily rate-limited. Retry after 2026-10-27T00:00:00.000Z. Mailbox reads are paused; reconnecting is not required.';
+    const invoke = vi.mocked(window.ipc.invoke);
+    const original = invoke.getMockImplementation()!;
+    invoke.mockImplementation((channel, input) => channel === 'gmail:getConnectionStatus'
+      ? Promise.resolve({ connected: true, hasRequiredScope: true, missingScopes: [], email: null, error })
+      : original(channel, input));
+    sendOrQueueMessage.mockResolvedValue({ queued: false, turnId: 'turn-business' });
+    render(<RowboatSupportAssistant context={{ screen: 'inventory' }} sessionId="session-1" onSessionCreated={vi.fn()} mailConnectionError={error} />);
+    expect(screen.getByText(/Gmail is temporarily unavailable; business support/)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(error);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Can you read my latest email?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor(() => expect(sendOrQueueMessage).toHaveBeenCalledOnce());
+    const config = sendOrQueueMessage.mock.calls[0][1];
+    expect(config.agent.inline.tools).toEqual(['fingage_business_context', 'fingage_inventory_availability']);
+    expect(config.agent.inline.instructions).toContain('do not claim the mailbox is empty or recommend reconnecting for a rate limit');
+    expect(config.agent.inline.instructions).toContain(error);
+    expect(config.autoPermission).toBe(false);
+  });
+
   it('rechecks Gmail on every turn and removes mail tools after disconnecting', async () => {
     accountEmail = 'owner@example.com';
     sendOrQueueMessage.mockResolvedValue({ queued: false, turnId: 'turn-mail' });

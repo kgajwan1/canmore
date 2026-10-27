@@ -24,9 +24,10 @@ const { sessionCallbacks } = vi.hoisted(() => ({
 }));
 
 vi.mock('./RowboatSupportAssistant', () => ({
-  RowboatSupportAssistant: ({ context, sessionId, onSessionCreated, mailAccountEmail }: {
+  RowboatSupportAssistant: ({ context, sessionId, onSessionCreated, mailAccountEmail, mailConnectionError }: {
     context: { screen: string; businessId?: string };
     mailAccountEmail: string | null;
+    mailConnectionError?: string;
     sessionId: string | null;
     onSessionCreated: (sessionId: string) => void;
   }) => {
@@ -37,6 +38,7 @@ vi.mock('./RowboatSupportAssistant', () => ({
         <div>Support chat for {context.screen}</div>
         <output aria-label="Support session">{sessionId ?? 'new session'}</output>
         <output aria-label="Support mailbox">{mailAccountEmail ?? 'unavailable'}</output>
+        <output aria-label="Support mail error">{mailConnectionError ?? ''}</output>
         <input aria-label="Support draft" value={draft} onChange={(event) => setDraft(event.target.value)} />
       </div>
     );
@@ -152,6 +154,7 @@ describe('RowboatHostPanel', () => {
     render(<RowboatHostPanel />);
     await openSupport('business-a');
     expect(screen.getByLabelText('Support mailbox')).toHaveTextContent('unavailable');
+    expect(screen.getByLabelText('Support mail error')).toHaveTextContent('Gmail unavailable');
     expect(screen.getByText('Support chat for inventory')).toBeInTheDocument();
   });
 

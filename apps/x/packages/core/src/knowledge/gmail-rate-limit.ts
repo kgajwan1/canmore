@@ -15,10 +15,10 @@ import type { Common } from 'googleapis';
  *     (inbox prune, classify sweep, timer backfill) also honor
  *     gmailQuotaTight(), which extends the pause through a short grace after
  *     the lockout ends so the first pass back is the lean core sync only.
- *   - getUserEmail (classify_thread.ts) doubles as a cheap recovery probe:
- *     its 1-quota-unit getProfile is allowed through during a lockout (at
- *     most once a minute) and calls noteGmailSuccess() on success, ending a
- *     stale cooldown the moment Gmail actually recovers.
+ *   - 2026-10-26: GmailReadCoordinator gates and paces every SDK read,
+ *     including interactive searches and profile checks. Credential-scoped
+ *     deadline records share lockouts across native processes/restarts;
+ *     a cheap successful profile request cannot cancel an active deadline.
  *
  * Cooldown policy, learned the hard way:
  *   - A deadline Gmail names (Retry-After header, or the "Retry after
@@ -31,13 +31,13 @@ import type { Common } from 'googleapis';
  *     expired state), not per failing request — concurrent callers used to
  *     each count a strike and jump the ladder straight to its cap.
  *
- * The state is a process-wide in-memory singleton, deliberately not
- * persisted: lockouts are minutes long, restarts are rare mid-lockout, and a
- * stale on-disk deadline would silently pause sync after a crash.
+ * 2026-10-26: This singleton still controls background-loop scheduling.
+ * The read coordinator also persists bounded deadlines without credentials,
+ * so another native process or a restart cannot bypass the same lockout.
+ * Expired records do not block reads. Credential changes isolate accounts.
  *
- * User-initiated actions (send, archive, mark read) do NOT consult the
- * cooldown — one interactive request can't sustain the limit, and an explicit
- * error beats a silent no-op.
+ * Explicit mutations remain outside the read queue. Sending still requires
+ * approval and fresh account verification; a blocked verification fails closed.
  */
 
 const RATE_LIMIT_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded']);
@@ -166,13 +166,17 @@ export function noteGmailRateLimit(err: Common.GaxiosError, now: number = Date.n
     return cooldownUntil;
 }
 
-/**
- * A Gmail request went through: quota is provably healthy. Ends any cooldown
- * (a stale default one, or Gmail relenting early) and resets the ladder.
- */
-export function noteGmailSuccess(): void {
+/** 2026-10-26: A cheap success does not prove expensive reads are healthy before the deadline. */
+export function noteGmailSuccess(now: number = Date.now()): void {
+    if (cooldownUntil > now) return;
     cooldownUntil = 0;
     strikes = 0;
+}
+
+export function adoptGmailCooldown(until: number, source: GmailCooldownSource, now: number = Date.now()): void {
+    if (!Number.isFinite(until) || until <= now || until <= cooldownUntil) return;
+    cooldownUntil = Math.min(until, now + DEADLINE_CAP_MS);
+    cooldownSource = source;
 }
 
 /** Milliseconds until Gmail may be called again; 0 when no cooldown is active. */
@@ -197,8 +201,10 @@ export function gmailQuotaTight(now: number = Date.now()): boolean {
     return cooldownUntil > 0 && now - cooldownUntil < POST_COOLDOWN_GRACE_MS;
 }
 
-export function resetGmailRateLimitForTests(): void {
+export function resetGmailRateLimitState(): void {
     cooldownUntil = 0;
     cooldownSource = 'default';
     strikes = 0;
 }
+
+export const resetGmailRateLimitForTests = resetGmailRateLimitState;

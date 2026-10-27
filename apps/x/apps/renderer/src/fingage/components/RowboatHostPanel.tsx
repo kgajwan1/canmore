@@ -64,7 +64,7 @@ const panelDetails: Record<rowboatHost.RowboatHostAction, { title: string; descr
 export function RowboatHostPanel() {
   const [event, setEvent] = useState<rowboatHost.RowboatHostEvent | null>(null);
   const [supportSessions, setSupportSessions] = useState<ReadonlyMap<string, string>>(() => new Map());
-  const [supportMailbox, setSupportMailbox] = useState<{ businessId?: string; email: string | null } | null>(null);
+  const [supportMailbox, setSupportMailbox] = useState<{ businessId?: string; email: string | null; error?: string } | null>(null);
   const supportBusinessId = event?.context?.businessId;
   const isSupportAction = event?.action === 'support:open' || event?.action === 'support:send';
   const supportScope = JSON.stringify([supportBusinessId ?? null, supportMailbox?.email?.toLowerCase() ?? null]);
@@ -75,8 +75,11 @@ export function RowboatHostPanel() {
   useEffect(() => {
     if (!isSupportAction) return;
     let active = true;
-    void connectedGmailAccount().catch(() => null).then((email) => {
-      if (active) setSupportMailbox({ businessId: supportBusinessId, email });
+    void connectedGmailAccount().then((email) => ({ email })).catch((error: unknown) => ({
+      email: null,
+      error: error instanceof Error ? error.message : 'Gmail account verification is temporarily unavailable.',
+    })).then((mailbox) => {
+      if (active) setSupportMailbox({ businessId: supportBusinessId, ...mailbox });
     });
     return () => { active = false; };
   }, [isSupportAction, supportBusinessId]);
@@ -211,6 +214,7 @@ export function RowboatHostPanel() {
             <RowboatSupportAssistant
               key={supportScope}
               mailAccountEmail={supportMailbox.email}
+              mailConnectionError={supportMailbox.error}
               context={event.context ?? { screen: 'FinGage' }}
               initialMessage={event.action === 'support:send' ? event.message : undefined}
               sessionId={supportSessions.get(supportScope) ?? null}

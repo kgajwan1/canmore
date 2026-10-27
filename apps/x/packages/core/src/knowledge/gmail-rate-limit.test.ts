@@ -9,6 +9,7 @@ import {
     isRateLimitError,
     noteGmailRateLimit,
     noteGmailSuccess,
+    adoptGmailCooldown,
     rateLimitDeadlineMs,
     resetGmailRateLimitForTests,
 } from './gmail-rate-limit.js';
@@ -210,12 +211,22 @@ describe('no-slide and recovery semantics', () => {
         expect(noteGmailRateLimit(near, NOW + 1_000)).toBe(Date.parse('2026-08-27T02:00:00.000Z'));
     });
 
-    it('noteGmailSuccess clears the cooldown and resets the ladder', () => {
+    it('a successful cheap request cannot clear an active Gmail deadline', () => {
         const err = gaxiosError({ status: 429, message: 'Retry after 2026-08-27T02:00:00.000Z' });
-        noteGmailRateLimit(err, NOW);
-        noteGmailSuccess();
-        expect(gmailRateLimitCooldownMs(NOW + 1_000)).toBe(0);
-        expect(noteGmailRateLimit(bare(), NOW + 2_000)).toBe(NOW + 2_000 + 60_000);
+        const until = noteGmailRateLimit(err, NOW);
+        noteGmailSuccess(NOW + 1_000);
+        expect(gmailRateLimitCooldownMs(NOW + 1_000)).toBe(until - NOW - 1_000);
+        noteGmailSuccess(until + 1);
+        expect(gmailRateLimitCooldownMs(until + 1)).toBe(0);
+        expect(noteGmailRateLimit(bare(), until + 2_000)).toBe(until + 2_000 + 60_000);
+    });
+
+    it('adopts a shared deadline without shortening it or extending it on local checks', () => {
+        adoptGmailCooldown(NOW + 120_000, 'gmail', NOW);
+        adoptGmailCooldown(NOW + 60_000, 'default', NOW + 1_000);
+        expect(gmailCooldownInfo(NOW + 2_000)).toMatchObject({ until: NOW + 120_000, source: 'gmail' });
+        adoptGmailCooldown(NOW - 1, 'gmail', NOW);
+        expect(gmailRateLimitCooldownMs(NOW + 2_000)).toBe(118_000);
     });
 });
 
@@ -231,9 +242,11 @@ describe('gmailQuotaTight', () => {
         expect(gmailQuotaTight(NOW + 60_000 + 61_000)).toBe(false);
     });
 
-    it('ends immediately on a successful probe', () => {
+    it('ends the post-deadline grace on a successful recovery, not an early probe', () => {
         noteGmailRateLimit(gaxiosError({ status: 429 }), NOW);
-        noteGmailSuccess();
-        expect(gmailQuotaTight(NOW + 1_000)).toBe(false);
+        noteGmailSuccess(NOW + 1_000);
+        expect(gmailQuotaTight(NOW + 1_000)).toBe(true);
+        noteGmailSuccess(NOW + 60_001);
+        expect(gmailQuotaTight(NOW + 60_002)).toBe(false);
     });
 });

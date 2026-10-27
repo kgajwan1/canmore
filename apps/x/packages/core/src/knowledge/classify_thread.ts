@@ -103,10 +103,8 @@ export async function getUserEmail(auth: OAuth2Client): Promise<string | null> {
         const res = await gmailClient.users.getProfile({ userId: 'me' });
         if (res.data.emailAddress) {
             cachedUserEmail = res.data.emailAddress.toLowerCase();
-            // Deliberately NOT gated on the rate-limit cooldown: this
-            // 1-quota-unit call is the designated recovery probe — its
-            // success proves Gmail is healthy again and ends a stale
-            // cooldown early.
+            // 2026-10-26: The SDK gates this read too; a profile success must not
+            // restart expensive sync while a provider deadline is still active.
             noteGmailSuccess();
             return cachedUserEmail;
         }

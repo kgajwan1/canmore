@@ -5,6 +5,7 @@ export async function connectedGmailAccount(): Promise<string | null> {
     window.ipc.invoke('oauth:getState', null),
     window.ipc.invoke('gmail:getConnectionStatus', {}),
   ])
+  if (status.error) throw new Error(status.error)
   if (!oauth.config.google?.connected || !status.connected || !status.hasRequiredScope) return null
   if (!status.email) throw new Error('The connected Gmail address could not be verified. Reconnect Gmail and try again.')
   return status.email
