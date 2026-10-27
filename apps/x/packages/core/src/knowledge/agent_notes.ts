@@ -8,6 +8,7 @@ import { serviceLogger } from '../services/service_logger.js';
 import { loadUserConfig, updateUserEmail } from '../config/user_config.js';
 import { GoogleClientFactory } from './google-client-factory.js';
 import { gmailRateLimitCooldownMs } from './gmail-rate-limit.js';
+import { withGmailCaller } from './gmail-request-log.js';
 import {
     loadAgentNotesState,
     saveAgentNotesState,
@@ -200,6 +201,10 @@ let lastProfileAttemptAt = 0;
 const PROFILE_RETRY_MS = 15 * 60_000;
 
 async function ensureUserEmail(): Promise<string | null> {
+    return withGmailCaller({ callerCategory: 'agent_notes' }, ensureUserEmailRequests);
+}
+
+async function ensureUserEmailRequests(): Promise<string | null> {
     const existing = loadUserConfig();
     if (existing?.email) {
         return existing.email;

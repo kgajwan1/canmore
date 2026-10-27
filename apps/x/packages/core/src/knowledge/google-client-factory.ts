@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { WorkDir } from '../config/config.js';
 import { GmailReadCoordinator } from './gmail-read-coordinator.js';
+import { traceGmailRequest } from './gmail-request-log.js';
 import {
     IN_REQUEST_RETRY_FALLBACK_MS,
     gmailCooldownInfo,
@@ -77,6 +78,7 @@ export class GoogleClientFactory {
      */
     private static inFlightClient: Promise<OAuth2Client | null> | null = null;
     private static readCoordinators = new WeakMap<OAuth2Client, GmailReadCoordinator>();
+    private static requestIds = new WeakMap<object, string>();
     private static activeReads: { scope: string; coordinator: GmailReadCoordinator } | null = null;
 
     private static readCoordinator(auth: OAuth2Client): GmailReadCoordinator {
@@ -386,11 +388,13 @@ export class GoogleClientFactory {
             const until = active ? noteGmailRateLimit(error) : deadline ?? Date.now() + 60_000;
             coordinator.observe(until, active ? gmailCooldownInfo()?.source ?? 'default' : deadline ? 'gmail' : 'default');
             console.warn(`[Gmail] rate limited — mailbox reads paused until ${new Date(until).toISOString()}`);
+            return until;
         };
         return google.gmail({
             version: 'v1',
             auth,
             adapter: async (options, defaultAdapter) => {
+                let retryDeadline: number | undefined;
                 const request = async () => {
                     const response = await defaultAdapter(options);
                     const data = response.data as { error?: { message?: string } } | string | undefined;
@@ -399,12 +403,17 @@ export class GoogleClientFactory {
                         status: response.status,
                         message: typeof data === 'string' ? data : data?.error?.message ?? '',
                     } as Common.GaxiosError;
-                    if (isRateLimitError(error)) observeRateLimit(error);
+                    if (isRateLimitError(error)) retryDeadline = observeRateLimit(error);
                     return response;
                 };
-                return /^(GET|HEAD)$/i.test(options.method ?? 'GET')
-                    ? coordinator.read(request, options.signal)
-                    : request();
+                let requestId = this.requestIds.get(options);
+                if (!requestId) {
+                    requestId = randomUUID();
+                    this.requestIds.set(options, requestId);
+                }
+                return traceGmailRequest({ ...options, retryDeadline: () => retryDeadline }, requestId, request, (operation) => /^(GET|HEAD)$/i.test(options.method ?? 'GET')
+                    ? coordinator.read(operation, options.signal)
+                    : operation());
             },
             retryConfig: {
                 retry: 1,

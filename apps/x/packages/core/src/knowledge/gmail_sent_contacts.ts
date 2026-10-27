@@ -8,6 +8,7 @@ import { GoogleClientFactory } from './google-client-factory.js';
 import { gmailRateLimitCooldownMs } from './gmail-rate-limit.js';
 import { getUserEmail } from './classify_thread.js';
 import { isAutomatedAddress } from './contact_filters.js';
+import { withGmailCaller } from './gmail-request-log.js';
 
 const STATE_FILE = path.join(WorkDir, 'contacts_sent.json');
 const RECENCY_HALFLIFE_DAYS = 60;
@@ -274,6 +275,10 @@ async function incrementalSync(
 }
 
 async function performSync(): Promise<void> {
+    return withGmailCaller({ callerCategory: 'contacts_index' }, performSyncRequests);
+}
+
+async function performSyncRequests(): Promise<void> {
     const auth = await GoogleClientFactory.getClient();
     if (!auth) return;
     const selfRaw = await getUserEmail(auth).catch(() => null);

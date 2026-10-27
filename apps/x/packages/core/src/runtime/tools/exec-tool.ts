@@ -4,6 +4,8 @@ import { z } from "zod";
 import { BuiltinTools } from "./catalog.js";
 import { executeTool } from "../../mcp/mcp.js";
 import { IAbortRegistry } from "../turns/abort-registry.js";
+import { withGmailCaller } from '../../knowledge/gmail-request-log.js';
+import { getCurrentUseCase } from '../../analytics/use_case.js';
 
 /**
  * Context passed to every tool execution, providing abort signal and run metadata.
@@ -47,6 +49,12 @@ export async function execTool(agentTool: z.infer<typeof ToolAttachment>, input:
             const builtinTool = BuiltinTools[agentTool.name];
             if (!builtinTool || !builtinTool.execute) {
                 throw new Error(`Unsupported builtin tool: ${agentTool.name}`);
+            }
+            if (agentTool.name.startsWith('gmail_') || (agentTool.name === 'app-navigation' && input.view === 'email')) {
+                const subUseCase = getCurrentUseCase()?.subUseCase;
+                const callerCategory = agentTool.name === 'app-navigation' ? 'chat_read_view'
+                    : subUseCase === 'fingage_support' ? 'support' : subUseCase === 'ask_mail' ? 'ask_mail' : 'chat_gmail_tool';
+                return withGmailCaller({ callerCategory, runId: ctx?.runId, sessionId: ctx?.sessionId, toolCallId: ctx?.toolCallId }, () => builtinTool.execute(input, ctx));
             }
             return builtinTool.execute(input, ctx);
         }

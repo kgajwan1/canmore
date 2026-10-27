@@ -49,6 +49,7 @@ import type {
     EmailConnectionStatus,
 } from './email/provider.js';
 import { searchSentContacts, warmSentContacts } from './gmail_sent_contacts.js';
+import { getGmailCaller, gmailSyncCaller, withGmailCaller, withGmailCallerFallback } from './gmail-request-log.js';
 
 // Back-compat re-exports: this module historically owned the whole email
 // store. The provider-independent pieces now live in email/store.ts; existing
@@ -89,6 +90,7 @@ export type {
 const SYNC_INTERVAL_MS = 30 * 1000; // Check every 30 seconds
 const REQUIRED_SCOPE = 'https://www.googleapis.com/auth/gmail.modify';
 const RECENT_BACKFILL_INTERVAL_MS = 15 * 60 * 1000;
+const INBOX_PRUNE_INTERVAL_MS = 15 * 60 * 1000;
 
 async function getGmailClientOrThrow() {
     const auth = await GoogleClientFactory.getClient();
@@ -745,9 +747,17 @@ async function processThread(auth: OAuth2Client, threadId: string, syncDir: stri
  * no longer in INBOX (archived/trashed elsewhere). Single threads.list call,
  * keeps the cache in lock-step with Gmail's INBOX label.
  */
-async function pruneInboxCache(auth: OAuth2Client): Promise<void> {
-    if (!fs.existsSync(CACHE_DIR)) return;
+export async function pruneInboxCache(auth: OAuth2Client, stateFile: string = path.join(SYNC_DIR, 'sync_state.json')): Promise<void> {
+    if (!fs.existsSync(CACHE_DIR) || gmailQuotaTight()) return;
     try {
+        const state = loadState(stateFile);
+        const startedAt = Date.now();
+        const previousAttempt = Date.parse(state.last_inbox_prune_attempt ?? '');
+        if (Number.isFinite(previousAttempt) && previousAttempt <= startedAt && startedAt - previousAttempt < INBOX_PRUNE_INTERVAL_MS) return;
+        // 2026-10-26: Count failed attempts too, so a failed maintenance scan
+        // cannot retry the entire inbox on every ordinary sync tick or restart.
+        fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+        fs.writeFileSync(stateFile, JSON.stringify({ ...state, last_inbox_prune_attempt: new Date(startedAt).toISOString() }, null, 2));
         const gmailClient = GoogleClientFactory.gmailClient(auth);
         const inInbox = new Set<string>();
         // threads.list returns a per-thread snippet for free — used below to
@@ -775,6 +785,7 @@ async function pruneInboxCache(auth: OAuth2Client): Promise<void> {
             // Entries stamped by another provider are leftovers from a previous
             // connection (ids are provider-specific and would 404 here).
             const entry = readCachedSnapshot(threadId);
+            if (entry?.fetchedAt && Date.parse(entry.fetchedAt) > startedAt) continue;
             const foreign = (entry?.provider ?? 'gmail') !== 'gmail';
             if (foreign || !inInbox.has(threadId)) {
                 try {
@@ -800,7 +811,7 @@ async function pruneInboxCache(auth: OAuth2Client): Promise<void> {
     }
 }
 
-function loadState(stateFile: string): { historyId?: string; last_sync?: string; last_recent_backfill?: string } {
+function loadState(stateFile: string): { historyId?: string; last_sync?: string; last_recent_backfill?: string; last_inbox_prune_attempt?: string } {
     if (fs.existsSync(stateFile)) {
         return JSON.parse(fs.readFileSync(stateFile, 'utf-8'));
     }
@@ -813,6 +824,7 @@ function saveState(historyId: string, stateFile: string, extra: { last_recent_ba
         historyId,
         last_sync: new Date().toISOString(),
         last_recent_backfill: extra.last_recent_backfill ?? previous.last_recent_backfill,
+        last_inbox_prune_attempt: previous.last_inbox_prune_attempt,
         ...extra,
     }, null, 2));
 }
@@ -991,6 +1003,7 @@ async function fullSync(auth: OAuth2Client, syncDir: string, attachmentsDir: str
                 service: 'gmail',
                 message: 'Syncing Gmail',
                 trigger: 'timer',
+                config: { gmailRequestRunId: getGmailCaller()?.runId },
             });
         }
     };
@@ -1104,6 +1117,7 @@ async function partialSync(auth: OAuth2Client, startHistoryId: string, syncDir: 
                 service: 'gmail',
                 message: 'Syncing Gmail',
                 trigger: 'timer',
+                config: { gmailRequestRunId: getGmailCaller()?.runId },
             });
         }
     };
@@ -1414,6 +1428,10 @@ async function logRateLimitCooldownNotice(cooldownMs: number): Promise<void> {
 }
 
 async function performSync() {
+    return withGmailCaller(gmailSyncCaller(), performSyncRequests);
+}
+
+async function performSyncRequests() {
     const LOOKBACK_DAYS = 7; // Default to 1 week
     const ATTACHMENTS_DIR = path.join(SYNC_DIR, 'attachments');
     const STATE_FILE = path.join(SYNC_DIR, 'sync_state.json');
@@ -1493,9 +1511,9 @@ async function performSync() {
         // lockout): skip the heavy maintenance passes so the first passes back
         // are the lean core sync, not a burst that re-trips the limit.
         if (!gmailQuotaTight()) {
-            // Keep inbox_lists/ in lock-step with Gmail's INBOX label —
-            // remove cache files for threads that were archived/trashed elsewhere.
-            await pruneInboxCache(auth);
+            // 2026-10-26: Full-inbox pruning has its own persisted 15-minute
+            // cadence; incremental new-mail sync still runs every 30 seconds.
+            await withGmailCaller({ ...getGmailCaller(), callerCategory: 'background_maintenance' }, () => pruneInboxCache(auth));
 
             // Backfill classification verdicts onto any markdown the main sync
             // paths missed — the knowledge graph holds unstamped files forever.
@@ -1533,6 +1551,10 @@ async function performSync() {
 
 /** The connected Gmail address (cached). Used by the composer to exclude "me" from reply-all. */
 export async function getAccountEmail(): Promise<string | null> {
+    return withGmailCallerFallback('profile_check', getAccountEmailRequests);
+}
+
+async function getAccountEmailRequests(): Promise<string | null> {
     const auth = await GoogleClientFactory.getClient();
     if (!auth) return null;
     return getUserEmail(auth);
@@ -1548,6 +1570,10 @@ let cachedAccountName: string | null | undefined;
  * AI-generated emails with the real name.
  */
 export async function getAccountName(): Promise<string | null> {
+    return withGmailCallerFallback('profile_check', getAccountNameRequests);
+}
+
+async function getAccountNameRequests(): Promise<string | null> {
     if (cachedAccountName !== undefined) return cachedAccountName;
     try {
         const auth = await GoogleClientFactory.getClient();
@@ -1577,6 +1603,10 @@ export async function getAccountName(): Promise<string | null> {
 }
 
 export async function getConnectionStatus(): Promise<EmailConnectionStatus> {
+    return withGmailCallerFallback('profile_check', getConnectionStatusRequests);
+}
+
+async function getConnectionStatusRequests(): Promise<EmailConnectionStatus> {
     const status = await GoogleClientFactory.getCredentialStatus(REQUIRED_SCOPE);
     let email: string | null = null;
     let error: string | undefined;

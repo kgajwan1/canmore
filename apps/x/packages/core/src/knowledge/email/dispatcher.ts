@@ -17,6 +17,7 @@ import { listCategoryThreadIds } from './store.js';
 import { getActiveEmailProviderId } from './active-provider.js';
 import { gmailEmailProvider } from '../sync_gmail.js';
 import { outlookEmailProvider } from '../sync_outlook.js';
+import { withGmailCallerFallback } from '../gmail-request-log.js';
 
 // Routes each email operation to whichever provider is connected (see
 // active-provider.ts for the single source of that fact).
@@ -34,7 +35,7 @@ const NOT_CONNECTED = 'Email is not connected.';
 async function withProvider<T>(notConnected: T, run: (provider: EmailProvider) => T | Promise<T>): Promise<T> {
     const id = await getActiveEmailProviderId();
     if (!id) return notConnected;
-    return run(providers[id]);
+    return withGmailCallerFallback('mailbox_api', () => run(providers[id]));
 }
 
 /** Wake the active provider's sync loop. No-op when nothing is connected. */
@@ -91,10 +92,10 @@ export function getAccountName(): Promise<string | null> {
 }
 
 export function getConnectionStatus(): Promise<EmailConnectionStatus> {
-    return withProvider<EmailConnectionStatus>(
+    return withGmailCallerFallback('profile_check', () => withProvider<EmailConnectionStatus>(
         { connected: false, hasRequiredScope: false, missingScopes: [], email: null },
         (provider) => provider.getConnectionStatus(),
-    );
+    ));
 }
 
 /**

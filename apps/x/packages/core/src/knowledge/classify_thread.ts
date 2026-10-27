@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { OAuth2Client } from 'google-auth-library';
 import { GoogleClientFactory } from './google-client-factory.js';
 import { noteGmailSuccess } from './gmail-rate-limit.js';
+import { withGmailCallerFallback } from './gmail-request-log.js';
 import { WorkDir } from '../config/config.js';
 import { createLanguageModel } from '../models/models.js';
 import { generateObjectSafe } from '../models/structured.js';
@@ -95,6 +96,10 @@ let lastUserEmailAttemptAt = 0;
 const USER_EMAIL_RETRY_MS = 60_000;
 
 export async function getUserEmail(auth: OAuth2Client): Promise<string | null> {
+    return withGmailCallerFallback('profile_check', () => getUserEmailRequest(auth));
+}
+
+async function getUserEmailRequest(auth: OAuth2Client): Promise<string | null> {
     if (cachedUserEmail) return cachedUserEmail;
     if (Date.now() - lastUserEmailAttemptAt < USER_EMAIL_RETRY_MS) return null;
     lastUserEmailAttemptAt = Date.now();

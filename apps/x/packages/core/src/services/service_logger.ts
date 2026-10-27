@@ -31,6 +31,18 @@ export class ServiceLogger {
     private initialized = false;
     private writeQueue: Promise<void> = Promise.resolve();
 
+    private openStream(): fs.WriteStream {
+        const stream = fs.createWriteStream(LOG_FILE, { flags: 'a', encoding: 'utf8' });
+        stream.on('error', () => {
+            if (this.stream === stream) {
+                this.stream = null;
+                this.initialized = false;
+            }
+            console.warn('[Services] Could not append a service log event.');
+        });
+        return stream;
+    }
+
     private async ensureReady(): Promise<void> {
         if (this.initialized) return;
         await fsp.mkdir(LOG_DIR, { recursive: true });
@@ -40,7 +52,7 @@ export class ServiceLogger {
         } catch {
             this.currentSize = 0;
         }
-        this.stream = fs.createWriteStream(LOG_FILE, { flags: "a", encoding: "utf8" });
+        this.stream = this.openStream();
         this.initialized = true;
     }
 
@@ -68,7 +80,7 @@ export class ServiceLogger {
             // Ignore if file doesn't exist or rename fails
         }
         this.currentSize = 0;
-        this.stream = fs.createWriteStream(LOG_FILE, { flags: "a", encoding: "utf8" });
+        this.stream = this.openStream();
     }
 
     async log(event: ServiceEventInput): Promise<void> {
@@ -79,11 +91,13 @@ export class ServiceLogger {
         const line = JSON.stringify(payload) + "\n";
         const bytes = Buffer.byteLength(line, "utf8");
 
-        this.writeQueue = this.writeQueue.then(async () => {
+        this.writeQueue = this.writeQueue.catch(() => undefined).then(async () => {
             await this.ensureReady();
             await this.rotateIfNeeded(bytes);
-            this.stream?.write(line);
+            const stream = this.stream;
+            if (stream) await new Promise<void>((resolve, reject) => stream.write(line, (error) => error ? reject(error) : resolve()));
             this.currentSize += bytes;
+            if (payload.type === 'gmail_request') return;
             try {
                 await serviceBus.publish(payload);
             } catch {
@@ -92,6 +106,14 @@ export class ServiceLogger {
         });
 
         return this.writeQueue;
+    }
+
+    async close(): Promise<void> {
+        await this.writeQueue.catch(() => undefined);
+        const stream = this.stream;
+        this.stream = null;
+        this.initialized = false;
+        if (stream) await new Promise<void>((resolve) => stream.end(resolve));
     }
 
     async startRun(opts: {

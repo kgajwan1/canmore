@@ -471,7 +471,8 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
         const parsed: ServiceEventType[] = []
         for (const line of lines) {
           try {
-            parsed.push(JSON.parse(line))
+            const event = JSON.parse(line) as ServiceEventType
+            if (event.type !== 'gmail_request') parsed.push(event)
           } catch {
             // skip malformed lines
           }

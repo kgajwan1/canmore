@@ -16,7 +16,7 @@ function deferred() {
 }
 
 beforeEach(() => { directory = fs.mkdtempSync(path.join(os.tmpdir(), 'gmail-quota-test-')); });
-afterEach(() => { vi.restoreAllMocks(); fs.rmSync(directory, { recursive: true, force: true }); });
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); fs.rmSync(directory, { recursive: true, force: true }); });
 
 describe('Gmail read admission', () => {
     it('shares a cooldown across independent desktop/server coordinators and process restarts', async () => {
@@ -56,7 +56,7 @@ describe('Gmail read admission', () => {
 
     it('limits concurrent reads and queues additional requests', async () => {
         const gate = deferred();
-        const reader = coordinator();
+        const reader = coordinator('desktop', { concurrency: 2 });
         let active = 0;
         let peak = 0;
         const operation = vi.fn(async () => { active++; peak = Math.max(peak, active); await gate.promise; active--; });
@@ -66,6 +66,47 @@ describe('Gmail read admission', () => {
         await Promise.all(reads);
         expect(operation).toHaveBeenCalledTimes(6);
         expect(peak).toBe(2);
+    });
+
+    it('defaults to serial reads with at least a one-second start interval', async () => {
+        const reader = new GmailReadCoordinator({ directory, scope });
+        const gate = deferred();
+        let active = 0;
+        let peak = 0;
+        const starts: number[] = [];
+        const operation = vi.fn(async () => {
+            starts.push(Date.now());
+            active++;
+            peak = Math.max(peak, active);
+            await gate.promise;
+            active--;
+        });
+        const reads = [reader.read(operation), reader.read(operation)];
+        await vi.waitFor(() => expect(operation).toHaveBeenCalledOnce());
+        gate.resolve();
+        await Promise.all(reads);
+        expect(peak).toBe(1);
+        expect(starts[1] - starts[0]).toBeGreaterThanOrEqual(990);
+    });
+
+    it('does not catch up in a burst after a delayed admission timer or event-loop stall', async () => {
+        vi.useFakeTimers();
+        const now = Date.now();
+        const reader = new GmailReadCoordinator({ directory, scope });
+        const starts: number[] = [];
+        const operation = async () => { starts.push(Date.now()); };
+        await reader.read(operation);
+        const delayed = reader.read(operation);
+        await Promise.resolve();
+        vi.setSystemTime(now + 1250);
+        await vi.advanceTimersByTimeAsync(1000);
+        await delayed;
+        const next = reader.read(operation);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(starts).toHaveLength(2);
+        await vi.advanceTimersByTimeAsync(1000);
+        await next;
+        expect(starts[2] - starts[1]).toBeGreaterThanOrEqual(1000);
     });
 
     it('paces read starts as well as limiting concurrency', async () => {

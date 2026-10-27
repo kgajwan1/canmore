@@ -9,6 +9,13 @@ interface Cooldown {
     source: GmailCooldownSource;
 }
 
+export class GmailCooldownError extends Error {
+    constructor(readonly until: number) {
+        super(`Gmail is temporarily rate-limited. Retry after ${new Date(until).toISOString()}. Mailbox reads are paused; reconnecting is not required.`);
+        this.name = 'GmailCooldownError';
+    }
+}
+
 interface Waiter {
     resolve: () => void;
     reject: (error: unknown) => void;
@@ -42,8 +49,8 @@ export class GmailReadCoordinator {
         this.instanceId = options.instanceId ?? String(process.pid);
         if (!/^[a-zA-Z0-9_-]+$/.test(this.instanceId)) throw new Error('Invalid Gmail cooldown instance.');
         this.onCooldown = options.onCooldown;
-        this.concurrency = options.concurrency ?? 2;
-        this.intervalMs = options.intervalMs ?? 200;
+        this.concurrency = options.concurrency ?? 1;
+        this.intervalMs = options.intervalMs ?? 1000;
     }
 
     observe(until: number, source: GmailCooldownSource): void {
@@ -88,7 +95,7 @@ export class GmailReadCoordinator {
         }
         if (this.cooldown.until > Date.now()) {
             this.onCooldown?.(this.cooldown);
-            throw new Error(`Gmail is temporarily rate-limited. Retry after ${new Date(this.cooldown.until).toISOString()}. Mailbox reads are paused; reconnecting is not required.`);
+            throw new GmailCooldownError(this.cooldown.until);
         }
     }
 
@@ -126,14 +133,16 @@ export class GmailReadCoordinator {
         this.assertAllowed();
         await this.acquire(signal);
         try {
-            signal?.throwIfAborted();
-            const startAt = Math.max(Date.now(), this.nextStartAt);
-            this.nextStartAt = startAt + this.intervalMs;
-            const wait = startAt - Date.now();
-            if (wait > 0) await delay(wait, undefined, { signal: signal ?? undefined });
-            signal?.throwIfAborted();
-            this.assertAllowed();
-            return await operation();
+            for (;;) {
+                signal?.throwIfAborted();
+                this.assertAllowed();
+                const wait = this.nextStartAt - Date.now();
+                if (wait <= 0) {
+                    this.nextStartAt = Date.now() + this.intervalMs;
+                    return await operation();
+                }
+                await delay(wait, undefined, { signal: signal ?? undefined });
+            }
         } finally {
             this.release();
         }
