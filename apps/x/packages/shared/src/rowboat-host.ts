@@ -35,6 +35,51 @@ export const FinGageSupportBusinessContextRequestSchema = FinGageBusinessContext
 
 export type FinGageBusinessContextQuery = z.infer<typeof FinGageBusinessContextQuerySchema>;
 
+export const FinGageKnowledgeQuerySchema = z.object({
+  query: z.string().trim().max(200).default(''),
+  sourceRef: z.string().min(1).max(500).optional(),
+  offset: z.number().int().min(0).max(100_000).default(0),
+  limit: z.number().int().min(1).max(10).default(5),
+  textOffset: z.number().int().min(0).max(32_000).default(0),
+}).strict();
+
+export const FinGageSupportKnowledgeRequestSchema = FinGageKnowledgeQuerySchema.extend({
+  sessionId: z.string().min(1),
+});
+
+export const FinGageKnowledgeNoteSchema = z.object({
+  sourceRef: z.string().min(1).max(500),
+  title: z.string().max(200),
+  fileModifiedAt: z.string(),
+  text: z.string().max(32_000),
+});
+
+export const FinGageKnowledgeResultSchema = z.object({
+  source: z.literal('user-selected-knowledge'),
+  notice: z.string().max(1000),
+  retrievedAt: z.iso.datetime(),
+  totalMatches: z.number().int().min(0).max(50),
+  nextOffset: z.number().int().min(0).max(50).nullable(),
+  hasMore: z.boolean(),
+  unavailableNotes: z.number().int().min(0).max(50),
+  requiresReview: z.boolean(),
+  records: z.array(FinGageKnowledgeNoteSchema.extend({
+    fileModifiedAt: z.iso.datetime(),
+    text: z.string().max(1600),
+    textOffset: z.number().int().min(0).max(32_000),
+    nextTextOffset: z.number().int().min(0).max(32_000).nullable(),
+    totalTextChars: z.number().int().min(0).max(32_000),
+  }).strict()).max(10),
+}).strict();
+
+export const FinGageKnowledgeListQuerySchema = z.object({
+  sessionId: z.string().min(1),
+  query: z.string().trim().max(200).default(''),
+  offset: z.number().int().min(0).max(100_000).default(0),
+}).strict();
+
+export type FinGageKnowledgeQuery = z.infer<typeof FinGageKnowledgeQuerySchema>;
+
 export const RowboatHostActionSchema = z.enum([
   'support:open',
   'support:send',

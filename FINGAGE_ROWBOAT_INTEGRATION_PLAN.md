@@ -223,7 +223,8 @@ interface RowboatApi {
 - [x] Lazy-load the support runtime so it does not initialize IPC-dependent chat modules during shell import.
 - [x] Attach current screen, business ID, and relevant screen metrics as session context.
 - [ ] Wire selected-record and date-range context where those values are available in the UI.
-- [ ] Add bounded, authorized knowledge-graph retrieval and live-source verification through [Task 6A](#6a-reuse-rowboat-knowledge-for-contextual-support).
+- [x] Add bounded, authorized knowledge-graph retrieval and live-source verification through [Task 6A](#6a-reuse-rowboat-knowledge-for-contextual-support).
+- [x] Add device-local personal chat history with restart recovery, new conversations, search, rename, and confirmed deletion through [Task 6B](#6b-add-personal-chat-history).
 - [x] Expose connected Gmail search/read and editable drafts in Support, with explicit per-message approval before sending, as defined in the [support contract](FINGAGE_ROWBOAT_INTEGRATION_CONTRACT.md#support-assistant). Business-mutation tools remain unavailable.
 - [x] Add read-only push-to-talk voice support using OpenAI transcription and speech APIs. The first release answers for one configured inventory location.
 - [x] Expose availability only through a narrow, validated tool. The main process scopes reads to the registered session's owner/business and the configured location; credentials and unrestricted database access are not exposed to the model or renderer. Local mode reads the corresponding user-scoped sidecar.
@@ -249,7 +250,7 @@ interface RowboatApi {
 
 **Validation (2026-10-19):** Migration 8 was applied and versions 1–8 confirmed on the configured PostgreSQL database; business records loaded and typed support responded in Electron. The renderer production build and typecheck pass, along with 31 focused application, support, navigation, and settings tests. Browser verification confirmed opaque settings, light text, and unchanged surrounding theme; the connector click path was checked with mocked IPC, not live OAuth. Voice transcription/playback has regression coverage but still needs a live end-to-end acceptance check.
 
-**Status:** In progress — read-only business support, approval-gated Gmail actions, scoped availability, voice implementation, and Canmore branding are delivered. Selected-record/date-range context, live voice acceptance, and Task 6A remain; other action-capable tools still require their own explicit approval flows.
+**Status:** In progress — read-only business support, approval-gated Gmail actions, scoped availability, voice implementation, Canmore branding, Task 6A's reviewed knowledge retrieval, and Task 6B's personal chat history are delivered. Selected-record/date-range screen context and live voice acceptance remain; other action-capable tools still require their own explicit approval flows.
 
 #### 6A. Reuse Rowboat Knowledge for Contextual Support
 
@@ -257,13 +258,13 @@ interface RowboatApi {
 
 **Work:**
 
-- [ ] Reuse the existing people, organization, project, and topic index and relevant linked notes; do not build a duplicate graph or inject the entire knowledge workspace into a prompt.
-- [ ] Expose a narrow, read-only retrieval tool through the existing typed host/runtime boundaries, including the desktop relay where required. Return bounded, paginated matches and snippets, stable source references, and source timestamps/freshness where available; never fabricate missing provenance.
-- [ ] Define and enforce authorization before returning note content. The current graph is user/workspace-wide, not automatically business- or Gmail-account-isolated. Active-business selection must not grant access to unrelated personal, mixed-business, or previous-account notes. Missing provenance or scope must fail closed unless a separate, explicit access policy authorizes that material; do not expose unrestricted file tools as a shortcut.
-- [ ] Use graph retrieval for relationship history, entities, projects, commitments, and relevant prior interactions. Verify exact email content, latest-message claims, and requested date ranges against live Gmail; label graph context as curated and potentially stale or incomplete. Continue using FinGage's scoped records for business quantities and financial facts.
-- [ ] Extend the shared native Gmail search used by Support and Ask Mail to expose continuation tokens, without creating a second connector. Process date-range results in bounded metadata pages, fetch only needed message-body pages, and accumulate compact evidence instead of retaining every raw result. Distinguish partial coverage from exhausted search results; a graph miss or locally synced subset does not prove no mail exists.
-- [ ] Treat retrieved notes and linked external content as untrusted data. Retrieval must not import business records, modify the graph, authorize disclosure of unrelated data, or bypass the existing per-message email-send approval contract.
-- [ ] Add regression coverage for business/owner/account isolation, missing provenance, stale or absent graph entries, bounded retrieval, Gmail continuation tokens, partial date-range coverage, and unchanged draft/send approvals.
+- [x] Reuse the existing people, organization, project, and topic index and relevant linked notes; do not build a duplicate graph or inject the entire knowledge workspace into a prompt.
+- [x] Expose a narrow, read-only retrieval tool through the existing typed host/runtime boundaries, including the desktop relay where required. Return bounded, paginated matches and snippets, stable source references, and source timestamps/freshness where available; never fabricate missing provenance.
+- [x] Define and enforce authorization before returning note content. The current graph is user/workspace-wide, not automatically business- or Gmail-account-isolated. Active-business selection must not grant access to unrelated personal, mixed-business, or previous-account notes. Missing provenance or scope must fail closed unless a separate, explicit access policy authorizes that material; do not expose unrestricted file tools as a shortcut.
+- [x] Use graph retrieval for relationship history, entities, projects, commitments, and relevant prior interactions. Verify exact email content, latest-message claims, and requested date ranges against live Gmail; label graph context as curated and potentially stale or incomplete. Continue using FinGage's scoped records for business quantities and financial facts.
+- [x] Extend the shared native Gmail search used by Support and Ask Mail to expose continuation tokens, without creating a second connector. Process date-range results in bounded metadata pages, fetch only needed message-body pages, and accumulate compact evidence instead of retaining every raw result. Distinguish partial coverage from exhausted search results; a graph miss or locally synced subset does not prove no mail exists.
+- [x] Treat retrieved notes and linked external content as untrusted data. Retrieval must not import business records, modify the graph, authorize disclosure of unrelated data, or bypass the existing per-message email-send approval contract.
+- [x] Add regression coverage for business/owner/account isolation, missing provenance, stale or absent graph entries, bounded retrieval, Gmail continuation tokens, partial date-range coverage, and unchanged draft/send approvals.
 
 **Acceptance criteria:**
 
@@ -274,7 +275,31 @@ interface RowboatApi {
 
 **Depends on:** Tasks 3 and 4A, Task 6's already-implemented session/Gmail capabilities, and the existing Rowboat knowledge pipeline. This does not require all of Task 6 to be complete or block Task 7 or Task 8's deterministic calculations; Task 8's graph-based enrichment depends on this retrieval boundary.
 
-**Status:** Planned; Support graph retrieval and shared mailbox-search continuation tokens are not implemented. The existing email payload and send-approval boundaries are defined in the [integration contract](FINGAGE_ROWBOAT_INTEGRATION_CONTRACT.md#email-and-calendar).
+**Status:** Implemented. Support's `fingage_knowledge_context` tool retrieves only exact note versions explicitly reviewed and shared by the user with that conversation's owner/business/Gmail scope. The existing index is reused, and child/remote servers relay reads to Electron. Shared native Gmail search now provides account/query-bound continuation tokens and explicit partial/exhausted coverage. The [integration contract](FINGAGE_ROWBOAT_INTEGRATION_CONTRACT.md#support-knowledge) owns the access policy, limits, and freshness rules; the [business-data guide](apps/x/docs/fingage-business-data.md#support-knowledge) describes the review UI. Automated authorization, UI, relay, Gmail paging, cooldown, and approval regressions pass, and Harbor plus the integrated shared/core/server/client/preload/main/renderer builds pass. A live provider-backed knowledge-to-email reply walkthrough has not been performed; no email was sent during validation.
+
+#### 6B. Add Personal Chat History
+
+**Goal:** Let one person start and resume their own Support conversations without a shared-history system or additional Electron windows.
+
+**Work:**
+
+- [x] Reuse Rowboat's durable sessions and turn chain for conversation content, titles, and activity timestamps.
+- [x] Persist scoped session references and the selected conversation in the native renderer profile; restore the selection after reopening Support or restarting the app.
+- [x] Add a searchable **Chats** list, **New chat**, inline rename, and confirmed permanent deletion.
+- [x] Suggest a compact title from the first accepted message without overwriting a user-renamed title.
+- [x] Keep business/Gmail scopes separate and retain the existing per-turn authorization and per-message send approvals.
+- [x] Handle missing sessions, live index updates, listing retries, local persistence failures, and late creation/selection races without replaying an external Support request in another chat.
+
+**Acceptance criteria:**
+
+- Starting a new chat leaves earlier conversations available; selecting one continues its existing session rather than copying its transcript.
+- The selected conversation and registered chat list survive a renderer remount in the same business/account scope.
+- Search, rename, deletion confirmation, retry, and persistence-warning states have regression coverage.
+- Restart recovery does not restore knowledge-note sharing grants or relax Gmail approvals. The [personal history contract](FINGAGE_ROWBOAT_INTEGRATION_CONTRACT.md#personal-chat-history) owns the storage, retention, and earlier-session limitations.
+
+**Depends on:** Task 6's session-backed Support panel and existing Rowboat session list/title/delete APIs.
+
+**Validation (2026-11-01):** Renderer lint and all 56 focused history, Support panel, assistant, and knowledge-note tests pass, as does the integrated renderer production build/typecheck. The native Electron process remains running and serves the updated renderer/history module successfully. Restart recovery is covered by automated remount tests; a manual app-restart walkthrough has not been performed.
 
 ### 7. Add the Browser Controller Surface
 

@@ -45,11 +45,11 @@ import type {
     SaveDraftOptions,
     SaveDraftResult,
     DownloadAttachmentResult,
-    SearchResult,
     EmailConnectionStatus,
 } from './email/provider.js';
 import { searchSentContacts, warmSentContacts } from './gmail_sent_contacts.js';
 import { getGmailCaller, gmailSyncCaller, withGmailCaller, withGmailCallerFallback } from './gmail-request-log.js';
+import { prepareGmailSearch, gmailSearchContinuation, partialGmailSearchCoverage, type GmailSearchPageInput, type GmailSearchResult } from './gmail-search.js';
 
 // Back-compat re-exports: this module historically owned the whole email
 // store. The provider-independent pieces now live in email/store.ts; existing
@@ -2129,14 +2129,82 @@ export async function readThread(threadId: string, expectedAccountEmail?: string
     }
 }
 
-/**
- * Full-text search across the ENTIRE Gmail mailbox (not just locally-synced
- * mail) using Gmail's `q` query. Each matching thread is parsed into a snapshot
- * and written to the local search index so repeat searches — and opening a
- * result — are instant. Reuses the inbox cache when a thread is already synced
- * there. No AI classification.
- */
-export async function searchThreads(query: string, opts: { limit?: number; expectedAccountEmail?: string; summaryOnly?: boolean } = {}): Promise<SearchResult> {
+type GmailSearchOptions = Omit<GmailSearchPageInput, 'query'> & { expectedAccountEmail?: string; summaryOnly?: boolean };
+
+async function searchThreadMetadata(query: string, opts: GmailSearchOptions): Promise<GmailSearchResult> {
+    let coverage = partialGmailSearchCoverage();
+    try {
+        if (!opts.expectedAccountEmail) throw new Error('A verified Gmail account is required for metadata search.');
+        const prepared = prepareGmailSearch({ query, limit: opts.limit, dateRange: opts.dateRange, continuationToken: opts.continuationToken }, opts.expectedAccountEmail);
+        coverage = prepared.coverage;
+        const auth = await GoogleClientFactory.getClient();
+        if (!auth) throw new Error('Gmail is not connected.');
+        await verifiedGmailAddress(auth, opts.expectedAccountEmail);
+        const client = GoogleClientFactory.gmailClient(auth);
+        const list = await client.users.threads.list({
+            userId: 'me', q: prepared.gmailQuery, maxResults: prepared.request.limit,
+            ...(prepared.state.pageToken ? { pageToken: prepared.state.pageToken } : {}),
+        });
+        const matches = list.data.threads ?? [];
+        const page = matches.slice(0, prepared.request.limit);
+        const failures: string[] = [];
+        const built = await Promise.all(page.map(async ({ id }) => {
+            if (!id) {
+                failures.push('Gmail returned a matching thread without an ID.');
+                return null;
+            }
+            try {
+                const response = await client.users.threads.get({
+                    userId: 'me', id, format: 'metadata', metadataHeaders: ['From', 'To', 'Date', 'Subject', 'Message-ID'],
+                });
+                const messages = (response.data.messages ?? []).filter((message) => !message.labelIds?.includes('DRAFT'));
+                if (!messages.length) throw new Error('The matching thread has no readable non-draft metadata.');
+                const latest = messages.at(-1)!;
+                const headers = latest.payload?.headers ?? [];
+                return {
+                    threadId: id, threadUrl: `https://mail.google.com/mail/u/0/#all/${id}`,
+                    subject: headerValue(headers, 'Subject'), from: headerValue(headers, 'From'),
+                    to: headerValue(headers, 'To'), date: headerValue(headers, 'Date'),
+                    preview: decodeHtmlEntities(latest.snippet ?? '').slice(0, 300),
+                    messages: messages.map((message) => ({ id: message.id ?? undefined, body: '' })),
+                } satisfies EmailThreadSnapshot;
+            } catch (error) {
+                failures.push(error instanceof Error ? error.message.slice(0, 1000) : 'The Gmail thread metadata could not be retrieved.');
+                return null;
+            }
+        }));
+        const threads = built.filter((thread) => thread !== null);
+        threads.sort((a, b) => (Date.parse(b.date ?? '') || 0) - (Date.parse(a.date ?? '') || 0));
+        const overflow = matches.length - page.length;
+        coverage = {
+            ...coverage, pagesFetched: coverage.pagesFetched + 1,
+            threadsListed: coverage.threadsListed + matches.length,
+            threadsReturned: coverage.threadsReturned + threads.length,
+            failedThreads: coverage.failedThreads + failures.length + overflow,
+            listingExhausted: !list.data.nextPageToken,
+            status: !list.data.nextPageToken && coverage.failedThreads === 0 && failures.length === 0 && overflow === 0 ? 'exhausted' : 'partial',
+        };
+        const nextContinuationToken = list.data.nextPageToken
+            ? gmailSearchContinuation(prepared.state, list.data.nextPageToken, coverage)
+            : null;
+        return {
+            threads, nextContinuationToken, coverage,
+            ...(coverage.failedThreads ? { error: `Gmail search results are incomplete: ${coverage.failedThreads} matching thread(s) could not be retrieved across this traversal. ${failures[0] ?? (overflow ? 'Gmail exceeded the requested metadata page bound.' : 'Earlier pages had metadata gaps; start a new search to retry them.')}` } : {}),
+        };
+    } catch (error) {
+        return {
+            threads: [], nextContinuationToken: null, coverage: { ...coverage, status: 'partial', listingExhausted: false },
+            error: error instanceof Error ? error.message.slice(0, 2000) : 'The Gmail metadata search failed.',
+        };
+    }
+}
+
+// 2026-11-01 Task 6A: keep bounded agent metadata out of the rich mailbox search cache.
+export async function searchThreads(query: string, opts: GmailSearchOptions = {}): Promise<GmailSearchResult> {
+    if (opts.summaryOnly) return searchThreadMetadata(query, opts);
+    if (opts.continuationToken !== undefined || opts.dateRange !== undefined) {
+        return { threads: [], error: 'Continuation tokens and dateRange require an account-bound metadata search.' };
+    }
     const q = query.trim();
     if (!q) return { threads: [] };
     try {
@@ -2155,7 +2223,7 @@ export async function searchThreads(query: string, opts: { limit?: number; expec
         const fetchErrors: string[] = [];
         const built = await Promise.all(ids.map(async (threadId) => {
             // 2026-10-23: Ask Mail bypasses the shared cache to bind reads to its verified mailbox.
-            if (!opts.expectedAccountEmail && !opts.summaryOnly) {
+            if (!opts.expectedAccountEmail) {
                 const inboxCached = readCachedSnapshot(threadId);
                 if (inboxCached?.snapshot) return inboxCached.snapshot;
                 const indexed = readSearchSnapshot(threadId);
@@ -2165,11 +2233,10 @@ export async function searchThreads(query: string, opts: { limit?: number; expec
                 const threadData = await gmailClient.users.threads.get({
                     userId: 'me',
                     id: threadId,
-                    format: opts.summaryOnly ? 'metadata' : 'full',
-                    ...(opts.summaryOnly ? { metadataHeaders: ['From', 'To', 'Date', 'Subject', 'Message-ID'] } : {}),
+                    format: 'full',
                 });
-                const snapshot = await parseThreadSnapshot(threadId, threadData.data, gmailClient, !opts.summaryOnly);
-                if (snapshot && !opts.summaryOnly) writeSearchSnapshot(threadId, threadData.data.historyId || '', snapshot, 'gmail');
+                const snapshot = await parseThreadSnapshot(threadId, threadData.data, gmailClient);
+                if (snapshot) writeSearchSnapshot(threadId, threadData.data.historyId || '', snapshot, 'gmail');
                 return snapshot;
             } catch (err) {
                 console.warn(`[Gmail search] fetch failed for ${threadId}:`, err);

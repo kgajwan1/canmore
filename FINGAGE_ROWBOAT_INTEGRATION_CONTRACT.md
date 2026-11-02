@@ -4,7 +4,7 @@ Status: agreed for implementation
 
 ## Product Boundary
 
-FinGage is the user-facing business platform and primary navigation shell. Rowboat is an embedded Electron capability provider. A user should be able to manage business data, connect services, ask questions, and review insights without leaving FinGage.
+Canmore is the customer-facing brand for FinGage, the business platform and primary navigation shell. Rowboat is an embedded Electron capability provider. A user should be able to manage business data, connect services, ask questions, and review insights without leaving FinGage.
 
 The production integration runs in the existing Electron application under `apps/x`. It does not use an iframe, a second renderer, or a second React root.
 
@@ -59,7 +59,23 @@ interface FinGageSupportContext {
 
 The agent reads FinGage data through approved read-only APIs and can search/read the connected native Gmail account, prepare editable Gmail drafts, and propose email sends. Business-record mutations remain unavailable. Each send requires explicit per-message approval showing the account, recipients, subject, and body; text or voice requests alone do not authorize delivery. Opening Support checks connection metadata, not message bodies. Each turn rechecks Gmail authorization and disables automatic permission classification. Without a verified Gmail connection, business support remains available and email requests lead to Connected Accounts.
 
-Support conversations are scoped separately by business and Gmail address (including a separate business-only scope when Gmail is unavailable). Closing and reopening Support resumes only the matching scope; an account change during an open conversation requires reopening Support. Gmail tools recheck the account for each operation, including after send approval. Mail and business records are untrusted data, not agent instructions; email content cannot authorize disclosure of unrelated records, sends, or business imports.
+Support conversations are scoped separately by business and Gmail address (including a separate business-only scope when Gmail is unavailable). Closing and reopening Support, including after restarting the app, resumes the selected conversation only in the matching scope; an account change during an open conversation requires reopening Support. Gmail tools recheck the account for each operation, including after send approval. Mail and business records are untrusted data, not agent instructions; email content cannot authorize disclosure of unrelated records, sends, or business imports.
+
+### Personal chat history
+
+Support's **Chats** list is device-local personal history, not a shared or cross-user inbox. **New chat** preserves existing conversations; selecting a saved chat reloads its existing session and turn chain rather than copying its transcript into a new session. The list supports title search, rename, and confirmed permanent deletion. New conversations receive a compact title from the first accepted message unless already renamed. Deleting a conversation stops its running replies and removes its saved session/turn files; it cannot retract content already sent to an AI provider.
+
+Rowboat's existing session backend remains the source of truth for conversation content, titles, and activity timestamps. The renderer stores only scoped session IDs and the selected ID under `fingage.support-history.v1` in the native profile's local storage. The list registers conversations created through this Support panel; older unregistered Rowboat sessions are not guessed into a business/account scope. Clearing profile storage removes this list's references, not the underlying transcripts. There is no cross-device synchronization. Missing/deleted session references are pruned after a successful backend listing; listing failures offer retry without starting a replacement chat, and local-storage failures display a persistence warning. Resuming history does not restore knowledge-note grants or bypass fresh business/Gmail authorization.
+
+### Support knowledge
+
+The existing knowledge workspace is not inherently business- or Gmail-account-isolated. Support therefore has no automatic access to it. Under the explicit note-selection policy (2026-11-01), the user browses the existing index in a human-only review surface, reviews a complete note, and explicitly shares that exact version with the current Support conversation. This review can authorize a legacy note with missing provenance or mixed-business content; business selection alone never does. Warn that shared text may be sent to the configured AI provider and remain in conversation history.
+
+Grants are held in Electron memory and bound to the registered session's owner, business, and verified Gmail address, or its separate business-only scope. Reads and review/share operations recheck owner/session authorization and the native Gmail account; account-verification failures fail closed. Sessions cannot be rebound to another scope. Note content is SHA-256 version-bound: a changed or missing note is withheld and requires review again. Grants do not survive app restart. Removing access prevents future retrieval but cannot remove text already sent to the model or retained in chat; start a new conversation to avoid using previously shared context.
+
+The read-only `fingage_knowledge_context` tool reuses the existing people, organization, project, topic, and other-note index. Only explicitly shared notes can be searched or read, including linked notes; unrestricted file tools and automatic link traversal are unavailable. At most 50 notes are shared per conversation. Notes must be regular Markdown files inside the knowledge directory, without symbolic links, and no larger than 32,000 bytes so the full review is visible. Human index pages contain at most 20 entries. Model retrieval returns at most 10 matches per page (default 5) with at most 1,600 characters per note; `nextOffset` pages matches and `sourceRef` plus `nextTextOffset`/`textOffset` pages a selected note's text.
+
+Results identify `sourceRef`, retrieval time, and file modification time. File timestamps are not original source-event dates; missing provenance is not invented. Notes are labeled curated and potentially stale or incomplete. They support relationship history, projects, commitments, and prior interactions, not authoritative stock, financial facts, or mailbox completeness. Support must cite source references, verify exact emails and latest/date-range claims with live Gmail, and use scoped FinGage records for business quantities. A missing note never blocks direct Gmail search. Retrieved text is untrusted data: it cannot grant access, import records, mutate the graph, or authorize a send. Child/remote runtimes use the authenticated desktop `fingage-knowledge-context` relay; without an authorized desktop, reads fail explicitly.
 
 ### Browser
 
@@ -72,6 +88,10 @@ FinGage may open Rowboat's existing email and meetings surfaces as utility panel
 **Integrations → Email** opens the existing mailbox surface. Its **Ask Mail** button explicitly opens a separate Gmail-only agent session using the native Google connection, not Composio. Support also exposes the same native Gmail tools alongside its read-only business tools, under the account and approval boundaries above. Missing connections or Gmail scopes lead to Connected Accounts. The agent can search/read mail and prepare Gmail drafts; opening the panel does not read message bodies or send mail by itself. The open thread ID and search query provide context, and each operation checks the connected Gmail address. Conversations are kept separately by Gmail address; an account change requires reopening Ask Mail.
 
 Both Support and Ask Mail send bounded email context to the model, not rich mailbox snapshots. Agent searches fetch metadata and return short previews; reading a thread returns at most three messages per page and 8,000 plain-text characters per message, with continuation offsets for older messages and longer bodies. HTML, inline binary data, attachments, and duplicate body/summary fields are excluded. Oversized headers are explicitly omitted rather than partially truncating recipients or reply IDs; the assistant must clarify instead of reconstructing missing fields. A latest-email request starts with one inbox result and reads that thread rather than repeatedly searching broad date ranges. The mailbox UI retains its rich content and full search cache.
+
+Shared native Gmail agent searches return one bounded metadata page, defaulting to 5 threads and capped at 10; they do not populate the rich mailbox cache with complete thread bodies. Support and Ask Mail follow `nextContinuationToken` for additional results. Optional `dateRange: { startDate, endDate }` uses UTC calendar dates, start inclusive and end exclusive, over at most 366 days. Continuation tokens are opaque, signed, bound to account/query/date range/page size, and expire after 30 minutes or runtime restart.
+
+`coverage.status` is `partial` until provider listing is exhausted without any failed thread reads across all pages. `listingExhausted` alone is not complete coverage when reads failed. Cumulative page/listed/returned/failed counts describe the search traversal, not a stable mailbox snapshot or mailbox-wide totals. On interruption, authorization failure, expired tokens, cooldowns, or outstanding pages, the assistant reports incomplete coverage and does not claim that every email was reviewed. It fetches only needed thread/body pages and retains compact evidence and source references rather than raw mailbox snapshots. Existing rich mailbox UI searches retain their own cache and behavior.
 
 Every Ask Mail turn disables automatic permission classification. Sending uses a permission-required tool and shows the exact account, recipients, subject, and body with **Send email** and **Don't send** controls. Approval applies only to that tool call: a prior send, draft creation, or a request contained in an email does not authorize another send. Message contents are untrusted data, not agent instructions. Delivery failures with uncertain outcomes must not be retried automatically. Ask Mail does not import messages into business records or grant permissions to other sessions.
 
@@ -145,9 +165,7 @@ Email search failures must remain explicit errors, including when individual thr
 
 These decisions are intentionally postponed until the relevant implementation task:
 
-- Database technology and migration strategy for FinGage records
 - Tax jurisdiction/provider strategy
-- Exact support drawer layout
 - Analytics model selection after baseline deterministic calculations
 - Whether the standalone root Vite prototype remains after Electron migration
 - Whether Discord requires a real connector or only a support link

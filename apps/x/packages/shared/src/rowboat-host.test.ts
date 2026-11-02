@@ -3,6 +3,8 @@ import {
   FinGageSupportContextSchema,
   FinGageSupportAvailabilityRequestSchema,
   FinGageSupportBusinessContextRequestSchema,
+  FinGageSupportKnowledgeRequestSchema,
+  FinGageKnowledgeResultSchema,
   RowboatHostEventSchema,
 } from './rowboat-host.js';
 
@@ -39,6 +41,31 @@ describe('Rowboat host contract', () => {
     ]) {
       expect(FinGageSupportBusinessContextRequestSchema.safeParse({ ...request, ...extra }).success).toBe(false);
     }
+  });
+
+  it('bounds knowledge requests and rejects scope, file access, or mutation overrides', () => {
+    expect(FinGageSupportKnowledgeRequestSchema.parse({ sessionId: 'session-1' }))
+      .toEqual({ sessionId: 'session-1', query: '', offset: 0, limit: 5, textOffset: 0 });
+    for (const extra of [
+      { ownerId: 'other' }, { businessId: 'other' }, { accountEmail: 'other@example.test' },
+      { path: '/etc/private' }, { write: true }, { limit: 11 }, { limit: 0 },
+      { offset: -1 }, { textOffset: 32_001 }, { query: 'x'.repeat(201) },
+    ]) {
+      expect(FinGageSupportKnowledgeRequestSchema.safeParse({ sessionId: 'session-1', ...extra }).success).toBe(false);
+    }
+  });
+
+  it('bounds returned knowledge and does not accept fabricated timestamp types or raw metadata', () => {
+    const record = { sourceRef: 'People/Alice.md', title: 'Alice', text: 'Reviewed context', fileModifiedAt: '2026-10-01T00:00:00Z', textOffset: 0, nextTextOffset: null, totalTextChars: 16 };
+    const result = { source: 'user-selected-knowledge', notice: 'Curated and incomplete', retrievedAt: '2026-11-01T00:00:00Z', totalMatches: 1, hasMore: false, nextOffset: null, unavailableNotes: 0, requiresReview: false, records: [record] };
+    expect(FinGageKnowledgeResultSchema.safeParse(result).success).toBe(true);
+    for (const extra of [
+      { records: Array.from({ length: 11 }, () => record) },
+      { records: [{ ...record, text: 'x'.repeat(1601) }] },
+      { records: [{ ...record, fileModifiedAt: 'unknown' }] },
+      { records: [{ ...record, ownerId: 'private-owner' }] },
+      { totalMatches: 51 }, { workspace: '/private/workspace' },
+    ]) expect(FinGageKnowledgeResultSchema.safeParse({ ...result, ...extra }).success).toBe(false);
   });
 
   it('rejects a support send action without a message', () => {

@@ -23,6 +23,9 @@ import { applyFinGageInventoryMovement } from './fingage-inventory.js';
 import { applyFinGageAvailabilityMutation, readFinGageAvailability } from './fingage-availability.js';
 import { synthesizeFinGageSpeech, transcribeFinGageAudio } from './fingage-voice.js';
 import { createFinGageSupportService, createFinGageSupportAvailabilityHandler, createFinGageSupportBusinessContextHandler } from './fingage-support.js';
+import { createFinGageKnowledgeService, createFinGageSupportKnowledgeHandler } from './fingage-knowledge.js';
+import { getKnowledgeIndex } from '@x/core/dist/knowledge/knowledge_index.js';
+import { getConnectionStatus as getNativeGmailConnectionStatus } from '@x/core/dist/knowledge/sync_gmail.js';
 import { applyFinGageBusinessMutations } from './fingage-records.js';
 import { fingageExport } from '@x/shared';
 import {
@@ -173,7 +176,7 @@ import { versionHistory, voice } from '@x/core';
 import { classifySchedule, processRowboatInstruction } from '@x/core/dist/knowledge/inline_tasks.js';
 import { editSlide, generateDeckOutline, generateSlide } from '@x/core/dist/knowledge/deck_outline.js';
 import { getBillingInfo } from '@x/core/dist/billing/billing.js';
-import { setFinGageAvailabilityReader, setFinGageBusinessContextReader } from '@x/core/dist/runtime/tools/catalog.js';
+import { setFinGageAvailabilityReader, setFinGageBusinessContextReader, setFinGageKnowledgeReader } from '@x/core/dist/runtime/tools/catalog.js';
 import { claimReferralCode, getCreditsState, maybeActivateCredit, subscribeCreditActivations } from '@x/core/dist/billing/credits.js';
 import { summarizeMeeting } from '@x/core/dist/knowledge/summarize_meeting.js';
 import { getAccessToken } from '@x/core/dist/auth/tokens.js';
@@ -971,6 +974,20 @@ setFinGageAvailabilityReader(fingageSupport.readAvailability);
 setFinGageBusinessContextReader(fingageSupport.readBusinessContext);
 export const readFinGageSupportAvailability = createFinGageSupportAvailabilityHandler(fingageSupport.readAvailability);
 export const readFinGageSupportBusinessContext = createFinGageSupportBusinessContextHandler(fingageSupport.readBusinessContext);
+const fingageKnowledge = createFinGageKnowledgeService({
+  knowledgeDirectory: path.join(WorkDir, 'knowledge'),
+  getIndex: getKnowledgeIndex,
+  authorizeSession: fingageSupport.authorizeSession,
+  resolveAccountEmail: async () => {
+    const status = await getNativeGmailConnectionStatus();
+    if (status.error) throw new Error(status.error);
+    if (!status.connected || !status.hasRequiredScope) return null;
+    if (!status.email) throw new Error('The current Gmail address could not be verified. Reopen Support after authorization is restored.');
+    return status.email;
+  },
+});
+setFinGageKnowledgeReader(fingageKnowledge.read);
+export const readFinGageSupportKnowledge = createFinGageSupportKnowledgeHandler(fingageKnowledge.read);
 
 async function migrateLegacyFinGageBusinessSnapshot(filePath: string, ownerId: string): Promise<void> {
   if (ownerId !== 'local') return;
@@ -1122,10 +1139,14 @@ export function setupIpcHandlers() {
       }
       return { success: true };
     },
-    'fingage:supportContextSet': async (_event, { sessionId, businessId }) => {
-      await fingageSupport.setContext(sessionId, businessId);
+    'fingage:supportContextSet': async (_event, { sessionId, businessId, accountEmail }) => {
+      await fingageSupport.setContext(sessionId, businessId, accountEmail);
       return { success: true };
     },
+    'fingage:knowledgeList': async (_event, { sessionId, query, offset }) => fingageKnowledge.list(sessionId, query, offset),
+    'fingage:knowledgePreview': async (_event, { sessionId, sourceRef }) => fingageKnowledge.preview(sessionId, sourceRef),
+    'fingage:knowledgeShare': async (_event, { sessionId, previewId }) => fingageKnowledge.share(sessionId, previewId),
+    'fingage:knowledgeRevoke': async (_event, { sessionId, sourceRef }) => fingageKnowledge.revoke(sessionId, sourceRef),
     'fingage:availabilityLoad': async (_event, { businessId }) => {
       const { filePath, ownerId } = await fingageBusinessPath(businessId);
       if (isFinGageDatabaseConfigured()) return loadFinGageAvailability(ownerId, businessId);

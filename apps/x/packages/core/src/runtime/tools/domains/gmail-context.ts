@@ -1,7 +1,7 @@
 import type { EmailThreadSnapshot } from '../../../knowledge/email/store.js';
-import type { SearchResult } from '../../../knowledge/email/provider.js';
+import { GMAIL_SEARCH_PAGE_LIMIT, GMAIL_SEARCH_TOKEN_LIMIT, partialGmailSearchCoverage, type GmailSearchResult } from '../../../knowledge/gmail-search.js';
 
-const SEARCH_LIMIT = 10;
+const SEARCH_LIMIT = GMAIL_SEARCH_PAGE_LIMIT;
 const MESSAGES_PER_PAGE = 3;
 const BODY_CHARS = 8000;
 const HEADER_CHARS = 2000;
@@ -24,8 +24,16 @@ function headers<T extends Record<string, string | undefined>>(values: T) {
     return { ...result, ...(omittedFields.length ? { omittedFields } : {}) };
 }
 
-export function gmailSearchContext(result: SearchResult) {
+export function gmailSearchContext(result: GmailSearchResult) {
+    const token = result.nextContinuationToken;
+    const invalidToken = typeof token === 'string' && (!token.length || token.length > GMAIL_SEARCH_TOKEN_LIMIT);
+    const coverage = result.coverage ?? partialGmailSearchCoverage();
     return {
+        nextContinuationToken: invalidToken ? null : token ?? null,
+        coverage: {
+            ...coverage,
+            status: result.error || invalidToken || result.threads.length > SEARCH_LIMIT || token || !coverage.listingExhausted || coverage.failedThreads > 0 ? 'partial' as const : coverage.status,
+        },
         threads: result.threads.slice(0, SEARCH_LIMIT).map((thread) => ({
             ...headers({ threadId: thread.threadId, subject: thread.subject, from: thread.from, to: thread.to, date: thread.date, latestMessageId: thread.messages.at(-1)?.id }),
             preview: plainText(thread.preview ?? thread.latest_email ?? '').slice(0, 300),

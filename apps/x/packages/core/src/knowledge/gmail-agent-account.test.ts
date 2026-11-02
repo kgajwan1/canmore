@@ -37,6 +37,17 @@ describe('Gmail agent account verification', () => {
         expect(api.users.getProfile).toHaveBeenCalledTimes(2);
     });
 
+    it('rechecks the live address after a disconnected-to-different-account transition', async () => {
+        expect((await getConnectionStatus()).email).toBe(email);
+        vi.mocked(GoogleClientFactory.getCredentialStatus).mockResolvedValueOnce({ connected: false, hasRequiredScopes: false, missingScopes: [] });
+        expect(await getConnectionStatus()).toMatchObject({ connected: false, email: null });
+        api.users.getProfile.mockResolvedValueOnce({ data: { emailAddress: 'different@example.com' } });
+        expect(await getConnectionStatus()).toMatchObject({ connected: true, hasRequiredScope: true, email: 'different@example.com' });
+        expect(api.users.getProfile).toHaveBeenCalledTimes(2);
+        expect(api.users.threads.list).not.toHaveBeenCalled();
+        expect(api.users.threads.get).not.toHaveBeenCalled();
+    });
+
     it('preserves temporary profile failures without claiming credentials are disconnected', async () => {
         const error = 'Gmail is temporarily rate-limited. Retry after 2026-10-27T00:00:00.000Z. Mailbox reads are paused; reconnecting is not required.';
         api.users.getProfile.mockRejectedValue(new Error(error));
@@ -133,7 +144,7 @@ describe('Gmail agent account verification', () => {
     it('returns provider listing errors instead of a successful no-match search', async () => {
         const error = 'User-rate limit exceeded. Retry after 2026-10-26T22:51:38.553Z';
         api.users.threads.list.mockRejectedValue(new Error(error));
-        await expect(searchThreads('in:anywhere', { expectedAccountEmail: email, summaryOnly: true })).resolves.toEqual({ threads: [], error });
+        await expect(searchThreads('in:anywhere', { expectedAccountEmail: email, summaryOnly: true })).resolves.toMatchObject({ threads: [], error, nextContinuationToken: null, coverage: { status: 'partial', listingExhausted: false } });
         expect(api.users.threads.get).not.toHaveBeenCalled();
     });
 
@@ -141,5 +152,180 @@ describe('Gmail agent account verification', () => {
         expect(await searchThreads('invoice')).toEqual({ threads: [] });
         expect(api.users.getProfile).not.toHaveBeenCalled();
         expect(api.users.threads.list).toHaveBeenCalledOnce();
+    });
+
+    it('keeps rich mailbox search cache reads and full-body caching unchanged', async () => {
+        const cached = { threadId: 'cached', threadUrl: 'cached', messages: [{ id: 'cached-message', body: 'Rich cached body', bodyHtml: '<p>Rich cached body</p>' }] };
+        api.users.threads.list.mockResolvedValue({ data: { threads: [{ id: 'cached' }, { id: 'fresh' }] } });
+        vi.spyOn(store, 'readCachedSnapshot').mockImplementation((id) => id === 'cached' ? { snapshot: cached } as ReturnType<typeof store.readCachedSnapshot> : null);
+        vi.spyOn(store, 'readSearchSnapshot').mockReturnValue(null);
+        const writeCache = vi.spyOn(store, 'writeSearchSnapshot').mockImplementation(() => undefined);
+        api.users.threads.get.mockResolvedValue({ data: { historyId: 'history-1', messages: [{ id: 'fresh-message', payload: { mimeType: 'text/plain', body: { data: Buffer.from('Fresh full body').toString('base64url') } } }] } });
+        const result = await searchThreads('invoice', { limit: 20 });
+        expect(result.coverage).toBeUndefined();
+        expect(result.threads.find((thread) => thread.threadId === 'cached')).toBe(cached);
+        expect(api.users.threads.list).toHaveBeenCalledWith({ userId: 'me', q: 'invoice', maxResults: 20 });
+        expect(api.users.threads.get).toHaveBeenCalledExactlyOnceWith({ userId: 'me', id: 'fresh', format: 'full' });
+        expect(writeCache).toHaveBeenCalledWith('fresh', 'history-1', expect.objectContaining({ latest_email: 'Fresh full body' }), 'gmail');
+    });
+});
+
+const dateRange = { startDate: '2026-01-01', endDate: '2026-02-01' };
+const metadataOptions = { expectedAccountEmail: email, summaryOnly: true, limit: 1, dateRange };
+function metadata(id: string) {
+    return { data: { messages: [{ id: `message-${id}`, snippet: `Preview ${id}`, payload: { headers: [{ name: 'Subject', value: `Subject ${id}` }] } }] } };
+}
+
+describe('bounded native Gmail search continuation', () => {
+    it('returns opaque continuation for one metadata page and exhausts only after the last page', async () => {
+        api.users.threads.list.mockResolvedValueOnce({ data: { threads: [{ id: 'first' }], nextPageToken: 'gmail-page-2', resultSizeEstimate: 10000 } }).mockResolvedValueOnce({ data: { threads: [{ id: 'second' }] } });
+        api.users.threads.get.mockImplementation(async ({ id }: { id: string }) => metadata(id));
+        const cacheReads = vi.spyOn(store, 'readCachedSnapshot').mockImplementation(() => { throw new Error('No shared cache allowed'); });
+        const searchCacheReads = vi.spyOn(store, 'readSearchSnapshot').mockImplementation(() => { throw new Error('No search cache allowed'); });
+        const cacheWrites = vi.spyOn(store, 'writeSearchSnapshot').mockImplementation(() => undefined);
+        const first = await searchThreads('invoice OR shipment', metadataOptions);
+        expect(first.threads.map((thread) => thread.threadId)).toEqual(['first']);
+        expect(first.nextContinuationToken).toEqual(expect.any(String));
+        expect(first.nextContinuationToken).not.toContain('gmail-page-2');
+        expect(first.coverage).toEqual({ scope: 'matching_threads', query: 'invoice OR shipment', dateRange, status: 'partial', listingExhausted: false, pagesFetched: 1, threadsListed: 1, threadsReturned: 1, failedThreads: 0 });
+        expect(api.users.threads.list).toHaveBeenCalledExactlyOnceWith({ userId: 'me', q: '(invoice OR shipment) after:1767225599 before:1769904000', maxResults: 1 });
+        expect(api.users.threads.get).toHaveBeenCalledOnce();
+        const second = await searchThreads('invoice OR shipment', { ...metadataOptions, expectedAccountEmail: email.toUpperCase(), continuationToken: first.nextContinuationToken! });
+        expect(api.users.threads.list.mock.calls[1][0]).toMatchObject({ pageToken: 'gmail-page-2', maxResults: 1 });
+        expect(second.threads.map((thread) => thread.threadId)).toEqual(['second']);
+        expect(second.nextContinuationToken).toBeNull();
+        expect(second.coverage).toMatchObject({ status: 'exhausted', listingExhausted: true, pagesFetched: 2, threadsListed: 2, threadsReturned: 2, failedThreads: 0 });
+        expect(api.users.getProfile).toHaveBeenCalledTimes(2);
+        expect(cacheReads).not.toHaveBeenCalled();
+        expect(searchCacheReads).not.toHaveBeenCalled();
+        expect(cacheWrites).not.toHaveBeenCalled();
+        expect(api.users.messages.attachments.get).not.toHaveBeenCalled();
+        expect(JSON.stringify(second)).not.toContain('resultSizeEstimate');
+    });
+
+    it('does not promote earlier metadata gaps to exhausted coverage on a later successful page', async () => {
+        api.users.threads.list.mockResolvedValueOnce({ data: { threads: [{ id: 'missing' }], nextPageToken: 'next' } }).mockResolvedValueOnce({ data: { threads: [{ id: 'readable' }] } });
+        api.users.threads.get.mockRejectedValueOnce(new Error('Rate-limited; retry later')).mockResolvedValueOnce(metadata('readable'));
+        const first = await searchThreads('invoice', metadataOptions);
+        expect(first.coverage).toMatchObject({ status: 'partial', failedThreads: 1 });
+        const last = await searchThreads('invoice', { ...metadataOptions, continuationToken: first.nextContinuationToken! });
+        expect(last.coverage).toMatchObject({ status: 'partial', listingExhausted: true, failedThreads: 1, threadsListed: 2, threadsReturned: 1 });
+        expect(last.error).toContain('results are incomplete');
+        expect(last.nextContinuationToken).toBeNull();
+    });
+
+    it.each(['fetch_failure', 'unreadable_metadata'])('keeps a failed middle page partial after a successful final empty page: %s', async (failure) => {
+        api.users.threads.list
+            .mockResolvedValueOnce({ data: { threads: [{ id: 'first' }], nextPageToken: 'page-2' } })
+            .mockResolvedValueOnce({ data: { threads: [{ id: 'middle' }], nextPageToken: 'page-3' } })
+            .mockResolvedValueOnce({ data: { threads: [] } });
+        api.users.threads.get.mockImplementation(async ({ id }: { id: string }) => {
+            if (id === 'middle') {
+                if (failure === 'fetch_failure') throw new Error('Gmail page metadata temporarily unavailable');
+                return { data: { messages: [] } };
+            }
+            return metadata(id);
+        });
+        const first = await searchThreads('invoice', metadataOptions);
+        const middle = await searchThreads('invoice', { ...metadataOptions, continuationToken: first.nextContinuationToken! });
+        expect(middle).toMatchObject({ threads: [], coverage: { status: 'partial', listingExhausted: false, failedThreads: 1 } });
+        expect(middle.nextContinuationToken).toEqual(expect.any(String));
+        const last = await searchThreads('invoice', { ...metadataOptions, continuationToken: middle.nextContinuationToken! });
+        expect(last).toMatchObject({
+            threads: [], nextContinuationToken: null, error: expect.stringContaining('incomplete'),
+            coverage: { status: 'partial', listingExhausted: true, pagesFetched: 3, threadsListed: 2, threadsReturned: 1, failedThreads: 1 },
+        });
+    });
+
+    it('does not issue a skip-ahead cursor or exhausted coverage for a failed listing page', async () => {
+        api.users.threads.list
+            .mockResolvedValueOnce({ data: { threads: [], nextPageToken: 'page-2' } })
+            .mockRejectedValueOnce(new Error('Gmail listing cooldown active'))
+            .mockResolvedValueOnce({ data: { threads: [] } });
+        const first = await searchThreads('invoice', metadataOptions);
+        const failed = await searchThreads('invoice', { ...metadataOptions, continuationToken: first.nextContinuationToken! });
+        expect(failed).toMatchObject({
+            threads: [], nextContinuationToken: null, error: 'Gmail listing cooldown active',
+            coverage: { status: 'partial', listingExhausted: false, pagesFetched: 1 },
+        });
+        const retried = await searchThreads('invoice', { ...metadataOptions, continuationToken: first.nextContinuationToken! });
+        expect(api.users.threads.list.mock.calls.slice(1).map(([input]) => input.pageToken)).toEqual(['page-2', 'page-2']);
+        expect(retried.coverage).toMatchObject({ status: 'exhausted', listingExhausted: true, pagesFetched: 2 });
+    });
+
+    it.each([
+        { limit: 2 },
+        { dateRange: { ...dateRange, startDate: '2026-01-02' } },
+        { expectedAccountEmail: 'other@example.com' },
+    ])('rejects continuation when request binding changes: %j', async (changed) => {
+        api.users.threads.list.mockResolvedValue({ data: { threads: [], nextPageToken: 'next' } });
+        const first = await searchThreads('invoice', metadataOptions);
+        api.users.threads.list.mockClear();
+        api.users.getProfile.mockClear();
+        const result = await searchThreads('invoice', { ...metadataOptions, ...changed, continuationToken: first.nextContinuationToken! });
+        expect(result).toMatchObject({ threads: [], error: expect.stringContaining('continuation token'), coverage: { status: 'partial', listingExhausted: false } });
+        expect(api.users.threads.list).not.toHaveBeenCalled();
+        expect(api.users.getProfile).not.toHaveBeenCalled();
+    });
+
+    it('binds continuation to the full query, rejects tampering, and expires tokens', async () => {
+        api.users.threads.list.mockResolvedValue({ data: { threads: [], nextPageToken: 'next' } });
+        const first = await searchThreads('invoice', metadataOptions);
+        const token = first.nextContinuationToken!;
+        api.users.threads.list.mockClear();
+        for (const [query, continuationToken] of [['shipment', token], ['invoice', 'garbage'], ['invoice', `${token.slice(0, -2)}AA`]]) {
+            const result = await searchThreads(query, { ...metadataOptions, continuationToken });
+            expect(result.error).toContain('continuation token');
+            expect(result.coverage?.status).toBe('partial');
+        }
+        const now = Date.now();
+        vi.spyOn(Date, 'now').mockReturnValue(now + 30 * 60 * 1000 + 1);
+        expect((await searchThreads('invoice', { ...metadataOptions, continuationToken: token })).error).toContain('expired');
+        expect(api.users.threads.list).not.toHaveBeenCalled();
+    });
+
+    it('rechecks the live Gmail account on continuation even when the token account matches', async () => {
+        api.users.threads.list.mockResolvedValue({ data: { threads: [], nextPageToken: 'next' } });
+        const first = await searchThreads('invoice', metadataOptions);
+        api.users.threads.list.mockClear();
+        api.users.getProfile.mockResolvedValue({ data: { emailAddress: 'changed@example.com' } });
+        const result = await searchThreads('invoice', { ...metadataOptions, continuationToken: first.nextContinuationToken! });
+        expect(result.error).toContain('account changed');
+        expect(result.coverage).toMatchObject({ status: 'partial', listingExhausted: false });
+        expect(api.users.threads.list).not.toHaveBeenCalled();
+        expect(api.users.threads.get).not.toHaveBeenCalled();
+    });
+
+    it('requires account verification and rejects excessive bounds before listing', async () => {
+        for (const options of [
+            { ...metadataOptions, expectedAccountEmail: undefined },
+            { ...metadataOptions, limit: 11 },
+            { ...metadataOptions, limit: 0 },
+            { ...metadataOptions, continuationToken: 'x'.repeat(8193) },
+            { ...metadataOptions, dateRange: { startDate: '2026-01-01', endDate: '2027-01-03' } },
+            { ...metadataOptions, dateRange: { startDate: '2026-02-30', endDate: '2026-03-02' } },
+            { ...metadataOptions, dateRange: { startDate: '2026-01-01', endDate: '2026-01-01' } },
+        ]) {
+            const result = await searchThreads('invoice', options);
+            expect(result.error).toBeTruthy();
+            expect(result.coverage).toMatchObject({ status: 'partial', listingExhausted: false });
+        }
+        expect(api.users.threads.list).not.toHaveBeenCalled();
+    });
+
+    it('bounds provider over-return and treats unparseable metadata as gaps, never no-match success', async () => {
+        api.users.threads.list.mockResolvedValue({ data: { threads: [{ id: 'empty' }, { id: 'not-fetched' }] } });
+        api.users.threads.get.mockResolvedValue({ data: { messages: [] } });
+        const result = await searchThreads('invoice', metadataOptions);
+        expect(api.users.threads.get).toHaveBeenCalledOnce();
+        expect(result).toMatchObject({ threads: [], nextContinuationToken: null, error: expect.stringContaining('incomplete'), coverage: { status: 'partial', listingExhausted: true, threadsListed: 2, threadsReturned: 0, failedThreads: 2 } });
+    });
+
+    it('reports an exhausted empty range only after a successful Gmail listing', async () => {
+        const result = await searchThreads('invoice', metadataOptions);
+        expect(result).toMatchObject({ threads: [], nextContinuationToken: null, coverage: { status: 'exhausted', listingExhausted: true, dateRange, pagesFetched: 1, threadsListed: 0 } });
+        api.users.threads.list.mockRejectedValue(new Error('Gmail cooldown active. Retry after deadline.'));
+        const failed = await searchThreads('invoice', metadataOptions);
+        expect(failed).toMatchObject({ threads: [], nextContinuationToken: null, error: expect.stringContaining('cooldown'), coverage: { status: 'partial', listingExhausted: false, pagesFetched: 0 } });
     });
 });

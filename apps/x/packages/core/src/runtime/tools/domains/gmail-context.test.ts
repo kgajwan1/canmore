@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EmailThreadSnapshot } from '../../../knowledge/email/store.js';
 import { gmailSearchContext, gmailThreadContext } from './gmail-context.js';
+import { partialGmailSearchCoverage } from '../../../knowledge/gmail-search.js';
 
 function thread(count = 1): EmailThreadSnapshot {
     return {
@@ -37,6 +38,17 @@ describe('bounded Gmail model context', () => {
         expect(serialized.length).toBeLessThan(5000);
         for (const field of ['bodyHtml', 'latest_email', 'past_summary', 'gmail_draft', 'data:image', 'messages']) expect(serialized).not.toContain(`"${field}`);
         expect(source.messages[0].bodyHtml.length).toBeGreaterThan(2000000);
+    });
+
+    it('preserves continuation and coverage without inferring exhausted from an empty page', () => {
+        const coverage = { ...partialGmailSearchCoverage(), query: 'invoice', pagesFetched: 1 };
+        expect(gmailSearchContext({ threads: [], nextContinuationToken: 'opaque-token', coverage })).toMatchObject({ threads: [], nextContinuationToken: 'opaque-token', coverage: { status: 'partial', listingExhausted: false } });
+        const exhausted = { ...coverage, status: 'exhausted' as const, listingExhausted: true };
+        expect(gmailSearchContext({ threads: [], nextContinuationToken: null, coverage: exhausted }).coverage.status).toBe('exhausted');
+        expect(gmailSearchContext({ threads: [], coverage: exhausted, error: 'Fetch failed' }).coverage.status).toBe('partial');
+        expect(gmailSearchContext({ threads: Array(11).fill(thread()), coverage: exhausted }).coverage.status).toBe('partial');
+        expect(gmailSearchContext({ threads: [], coverage: exhausted, nextContinuationToken: 'x'.repeat(8193) })).toMatchObject({ nextContinuationToken: null, coverage: { status: 'partial' } });
+        expect(gmailSearchContext({ threads: [] }).coverage).toMatchObject({ status: 'partial', listingExhausted: false });
     });
 
     it('bounds fallback previews and removes embedded data URLs', () => {
@@ -100,7 +112,7 @@ describe('bounded Gmail model context', () => {
     });
 
     it('preserves failures and reports missing messages or invalid continuation offsets explicitly', () => {
-        expect(gmailSearchContext({ threads: [], error: 'Disconnected' })).toEqual({ threads: [], error: 'Disconnected' });
+        expect(gmailSearchContext({ threads: [], error: 'Disconnected' })).toMatchObject({ threads: [], error: 'Disconnected', nextContinuationToken: null, coverage: { status: 'partial', listingExhausted: false } });
         expect(gmailThreadContext({ error: 'Disconnected' })).toEqual({ error: 'Disconnected' });
         expect(gmailThreadContext({ thread: thread() }, { messageId: 'missing' })).toMatchObject({ error: expect.stringContaining('No messages match') });
         expect(gmailThreadContext({ thread: thread() }, { messageOffset: 1 })).toMatchObject({ error: expect.stringContaining('No messages match') });

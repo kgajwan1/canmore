@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEventsClient, type EventsClient } from '@x/client';
-import { FinGageSupportAvailabilityRequestSchema, FinGageSupportBusinessContextRequestSchema, FinGageBusinessContextQuerySchema } from '@x/shared/dist/rowboat-host.js';
+import { FinGageSupportAvailabilityRequestSchema, FinGageSupportBusinessContextRequestSchema, FinGageBusinessContextQuerySchema, FinGageKnowledgeQuerySchema, FinGageSupportKnowledgeRequestSchema } from '@x/shared/dist/rowboat-host.js';
 import { BuiltinTools } from '@x/core/dist/runtime/tools/catalog.js';
 import type { ToolContext } from '@x/core/dist/runtime/tools/exec-tool.js';
 import { InMemoryAbortRegistry } from '@x/core/dist/runtime/turns/abort-registry.js';
@@ -63,6 +63,17 @@ describe('FinGage support tool across the server/desktop boundary', () => {
       token: server.key,
       clientName: 'electron-main',
       capabilities: {
+        'fingage-knowledge-context': async (payload) => {
+          const { sessionId, ...input } = FinGageSupportKnowledgeRequestSchema.parse(payload);
+          seen.push(payload);
+          if (sessionId !== 'support-session') throw new Error('Support knowledge is not authorized for this session.');
+          if (input.query === 'account changed') throw new Error('The connected Gmail account changed.');
+          return {
+            source: 'user-selected-knowledge', notice: 'Curated; potentially stale or incomplete.',
+            retrievedAt: '2026-11-01T00:00:00Z', totalMatches: 1, nextOffset: null, hasMore: false, unavailableNotes: 0, requiresReview: false,
+            records: [{ sourceRef: 'People/Alice.md', title: 'Alice', text: 'Reviewed relationship history', fileModifiedAt: '2026-10-01T00:00:00Z', textOffset: 0, nextTextOffset: null, totalTextChars: 29 }],
+          };
+        },
         'fingage-inventory-availability': async (payload) => {
           const { sessionId, query } = FinGageSupportAvailabilityRequestSchema.parse(payload);
           seen.push(payload);
@@ -88,6 +99,20 @@ describe('FinGage support tool across the server/desktop boundary', () => {
     });
     await vi.waitFor(() => expect(capabilityBroker().hasCapableClient('fingage-inventory-availability')).toBe(true));
   }
+
+  it('relays bounded knowledge reads only through an authorized desktop and propagates account failures', async () => {
+    const input = FinGageKnowledgeQuerySchema.parse({ query: 'Alice' });
+    await expect(BuiltinTools.fingage_knowledge_context.execute(input, context('support-session'))).rejects.toThrow(/no client/);
+    await expect(BuiltinTools.fingage_knowledge_context.execute(input, context(null))).resolves.toMatchObject({ error: expect.stringContaining('active FinGage support session') });
+    await connectDesktop();
+    await expect(BuiltinTools.fingage_knowledge_context.execute(input, context('support-session'))).resolves.toMatchObject({
+      source: 'user-selected-knowledge', records: [{ sourceRef: 'People/Alice.md' }],
+    });
+    expect(seen[0]).toEqual({ sessionId: 'support-session', query: 'Alice', offset: 0, limit: 5, textOffset: 0 });
+    await expect(BuiltinTools.fingage_knowledge_context.execute(input, context('other-business-session'))).rejects.toThrow(/not authorized/);
+    await expect(BuiltinTools.fingage_knowledge_context.execute({ ...input, query: 'account changed' }, context('support-session'))).rejects.toThrow(/Gmail account changed/);
+    await expect(server.hub.requestCapability('fingage-knowledge-context', { sessionId: 'support-session', businessId: 'other' })).rejects.toThrow();
+  });
 
   it('executes the real inventory tool through the authenticated WebSocket and returns desktop stock', async () => {
     await connectDesktop();

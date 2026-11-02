@@ -2,7 +2,9 @@
 
 ## What is saved
 
-FinGage persists the current business profile, inventory, invoices, bills, payroll records, and tax deadlines for the active Rowboat user. When the Electron main process has `FINGAGE_DATABASE_URL` configured, records are stored in the configured PostgreSQL database; otherwise FinGage uses a local per-user snapshot in `userData/fingage-business`.
+Canmore (the FinGage UI) persists business profiles, inventory, movement history, restock requests, invoices, bills, payroll records, and tax deadlines. Use the business selector to create or switch between isolated businesses for the active Rowboat user. PostgreSQL and local records are scoped by owner and business; shared-account access is not implemented.
+
+When the Electron main process has `FINGAGE_DATABASE_URL` configured, records use PostgreSQL; otherwise they use per-business local files under `userData/fingage-business`. A configured database failure is surfaced rather than silently switching to local files. See the [business-data guide](../apps/x/docs/fingage-business-data.md) for the storage contract, migrations, and recovery procedures.
 
 Wait for FinGage to finish loading before demonstrating changes. Confirm that the status notice identifies the intended storage mode. If the red persistence warning appears, do not rely on new changes after restart.
 
@@ -10,7 +12,7 @@ Wait for FinGage to finish loading before demonstrating changes. Confirm that th
 
 ### PostgreSQL mode
 
-Azure Database for PostgreSQL automated backups are the recovery mechanism. Use the Azure Portal to restore a point in time to a new server, verify the restored data, then update `FINGAGE_DATABASE_URL` only after the restored server is ready. Do not alter the `fingage_business_snapshots` table directly during a demo.
+Azure automated backups are the recovery mechanism. Follow the [PostgreSQL restore procedure](../apps/x/docs/fingage-business-data.md#backup-and-restore) to validate a separate restored server before redirecting the app. Do not edit business tables directly during a demo; legacy snapshots are migration inputs, not the current record store.
 
 ### Local mode
 
@@ -18,16 +20,26 @@ Quit Rowboat completely and copy the `userData/fingage-business` directory to a 
 
 ## Import and export
 
-Import and export are not implemented. Buttons labeled **Export** clearly report that the operation is unavailable; they do not create a CSV or PDF. Use Azure PostgreSQL recovery in PostgreSQL mode or the local backup procedure in local mode.
+Inventory, invoice, bill, payroll, and summary screens export the active business's saved data as CSV through the native save dialog. The typed main-process API also supports JSON and combined exports; these are not additional UI formats. Exports are data extracts, not backups, official tax forms, or audited financial statements. Import is not implemented; use the recovery procedures above for restore.
+
+## Personal chat history walkthrough
+
+Open Support and send a question. Expand **Chats** to see its title and last activity. Use **New chat** for a separate conversation, then select the earlier chat to continue it. Search titles, rename a chat with the pencil button, and verify deletion requires confirmation. Deletion is permanent and stops any running reply.
+
+Restart the native app, reopen Support with the same business and Gmail account, and verify the selected conversation and other registered chats remain available. Switching businesses or Gmail accounts shows only that scope's chats. This is local personal history, not shared or synchronized history; see the [history storage contract](../FINGAGE_ROWBOAT_INTEGRATION_CONTRACT.md#personal-chat-history) for retention and earlier-session limitations. After restart, previously shared knowledge notes require review and sharing again.
+
+## Support knowledge walkthrough
+
+Follow the [note-review steps](../apps/x/docs/fingage-business-data.md#support-knowledge) to share a specific note with Support. Ask for relationship history, then a reply grounded in a freshly read Gmail thread. Confirm the answer distinguishes curated notes from live mail, cites note references, and prepares an editable draft. Sending still requires separate per-message approval. Verify an unshared or changed note is not retrieved, and that an incomplete mailbox search is not described as a complete review. Do not send real messages as part of a demo without an intentional approval.
 
 ## Known limitations
 
-- PostgreSQL records are scoped to the active Rowboat user and default business; multi-business selection and shared-account access are not implemented.
+- Businesses are isolated within the active Rowboat user; shared-account and cross-user business access are not implemented.
 - Local-mode records remain device-local and are not synchronized between devices.
 - Direct deposit, bank transfers, tax filing, automatic tax filing, and external submissions are unavailable.
 - Financial reports are demo presentation data and must not be treated as audited statements.
 - Tax figures and deadlines are organizational aids, not tax advice.
-- Dedicated import/export and application-managed restore tooling are not implemented.
+- Connector import/review and application-managed restore tooling are not implemented.
 
 ## Demo QA checklist
 
@@ -37,6 +49,7 @@ Import and export are not implemented. Buttons labeled **Export** clearly report
 4. Change the business profile, save it, restart, and verify the new name is shown in the side navigation.
 5. Trigger a low-stock SKU and verify a reorder alert appears.
 6. In PostgreSQL mode, verify the inventory footer states **Saved to PostgreSQL** and the platform-status card identifies PostgreSQL records.
-7. Select every Export action and verify it reports that export is unavailable rather than implying a file was downloaded.
-8. Run the payroll demo and verify the confirmation states that no direct deposit or tax filing was submitted.
-9. Verify no red persistence warning is displayed before beginning a stakeholder walkthrough.
+7. Export inventory, invoices, bills, payroll, and summary data; verify each save dialog produces the expected CSV for the active business. Cancel a save and verify no download is claimed. Payroll export is not an official filing.
+8. Create a second business, verify the records are isolated, switch back, and confirm the original records remain.
+9. Run the payroll demo and verify the confirmation states that no direct deposit or tax filing was submitted.
+10. Verify no red persistence warning is displayed before beginning a stakeholder walkthrough.

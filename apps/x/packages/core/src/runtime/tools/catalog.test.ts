@@ -276,6 +276,7 @@ const HISTORICAL_KEY_ORDER = [
     "whiteboard-read",
     "whiteboard-draw",
     "fingage_business_context",
+    "fingage_knowledge_context",
     "spawn-agent",
     "gmail_search_mail",
     "gmail_read_thread",

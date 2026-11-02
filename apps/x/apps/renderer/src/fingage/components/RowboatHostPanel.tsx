@@ -1,7 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { CalendarDays, CircleAlert, CircleHelp, Mail, Plug, Server, X } from 'lucide-react';
 import { rowboatHost } from '@x/shared';
 import { connectedGmailAccount } from '@/lib/mail-agent';
+import { useSupportHistory } from '../use-support-history';
+import { SupportChatHistory } from './SupportChatHistory';
 
 const RowboatSupportAssistant = lazy(async () => {
   const module = await import('./RowboatSupportAssistant');
@@ -63,14 +65,17 @@ const panelDetails: Record<rowboatHost.RowboatHostAction, { title: string; descr
 
 export function RowboatHostPanel() {
   const [event, setEvent] = useState<rowboatHost.RowboatHostEvent | null>(null);
-  const [supportSessions, setSupportSessions] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [supportMailbox, setSupportMailbox] = useState<{ businessId?: string; email: string | null; error?: string } | null>(null);
   const supportBusinessId = event?.context?.businessId;
   const isSupportAction = event?.action === 'support:open' || event?.action === 'support:send';
   const supportScope = JSON.stringify([supportBusinessId ?? null, supportMailbox?.email?.toLowerCase() ?? null]);
-  const rememberSupportSession = useCallback((sessionId: string) => {
-    setSupportSessions((current) => new Map(current).set(supportScope, sessionId));
-  }, [supportScope]);
+  const supportMailboxReady = supportMailbox && supportMailbox.businessId === supportBusinessId;
+  const history = useSupportHistory(isSupportAction && !event?.error && supportMailboxReady ? supportScope : null);
+
+  const selectConversation = (sessionId: string | null) => {
+    history.select(sessionId);
+    setEvent((current) => current ? { ...current, action: 'support:open', message: undefined } : current);
+  };
 
   useEffect(() => {
     if (!isSupportAction) return;
@@ -122,7 +127,6 @@ export function RowboatHostPanel() {
 
   const details = panelDetails[event.action];
   const Icon = event.error ? CircleAlert : details.icon;
-  const supportMailboxReady = supportMailbox && supportMailbox.businessId === supportBusinessId;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-50 flex justify-end bg-transparent" role="presentation">
@@ -209,19 +213,43 @@ export function RowboatHostPanel() {
         {isSupportAction && !event.error && !supportMailboxReady && (
           <p role="status" className="mt-5 text-sm text-slate-500">Checking support connections…</p>
         )}
-        {isSupportAction && !event.error && supportMailboxReady && (
-          <Suspense fallback={<div className="mt-5 text-sm text-slate-500" role="status">Loading support assistant…</div>}>
-            <RowboatSupportAssistant
+        {isSupportAction && !event.error && supportMailboxReady && <>
+          {history.storageError && <p role="alert" className="mt-3 text-xs text-amber-700">{history.storageError}</p>}
+          {history.loading ? <p role="status" className="mt-5 text-sm text-slate-500">Loading chat history…</p> : history.error ? (
+            <div role="alert" className="mt-5 text-sm text-rose-700">
+              <p>{history.error}</p>
+              <button type="button" onClick={history.retry} className="mt-2 underline">Retry chat history</button>
+            </div>
+          ) : <>
+            <SupportChatHistory
               key={supportScope}
-              mailAccountEmail={supportMailbox.email}
-              mailConnectionError={supportMailbox.error}
-              context={event.context ?? { screen: 'FinGage' }}
-              initialMessage={event.action === 'support:send' ? event.message : undefined}
-              sessionId={supportSessions.get(supportScope) ?? null}
-              onSessionCreated={rememberSupportSession}
+              sessions={history.sessions}
+              sessionId={history.sessionId}
+              onSelect={selectConversation}
+              onNew={() => selectConversation(null)}
+              onRename={history.rename}
+              onDelete={async (sessionId) => {
+                setEvent((current) => current ? { ...current, action: 'support:open', message: undefined } : current);
+                await history.remove(sessionId);
+              }}
             />
-          </Suspense>
-        )}
+            <Suspense fallback={<div className="mt-5 text-sm text-slate-500" role="status">Loading support assistant…</div>}>
+              <RowboatSupportAssistant
+                key={`${supportScope}:${history.sessionId ?? 'new'}`}
+                mailAccountEmail={supportMailbox.email}
+                mailConnectionError={supportMailbox.error}
+                context={event.context ?? { screen: 'FinGage' }}
+                initialMessage={event.action === 'support:send' ? event.message : undefined}
+                sessionId={history.sessionId}
+                onSessionCreated={history.remember}
+                onMessageSent={(text) => {
+                  history.suggestTitle(text);
+                  setEvent((current) => current === event && current.action === 'support:send' ? { ...current, action: 'support:open', message: undefined } : current);
+                }}
+              />
+            </Suspense>
+          </>}
+        </>}
 
         {event.context && !isSupportAction && (
           <dl className="mt-8 space-y-3 border-t border-slate-100 pt-6 text-sm">

@@ -21,7 +21,7 @@ import {
 import { WorkDir } from '@x/core/dist/config/config.js';
 import { createRelayAuthServer } from '@x/core/dist/auth/loopback-server.js';
 import type { Server as HttpServer } from 'node:http';
-import { broadcastToWindows, findMainAppWindow, onWorkspaceChange, readFinGageSupportAvailability, readFinGageSupportBusinessContext, sessionsIndexReady } from './ipc.js';
+import { broadcastToWindows, findMainAppWindow, onWorkspaceChange, readFinGageSupportAvailability, readFinGageSupportBusinessContext, readFinGageSupportKnowledge, sessionsIndexReady } from './ipc.js';
 import { ElectronNotificationService } from './notification/electron-notification-service.js';
 import { ElectronBrowserControlService } from './browser/control-service.js';
 import { screenPointerService } from './screen-pointer.js';
@@ -152,6 +152,7 @@ function createDesktopEventsClient(baseUrl: string, key: string): EventsClient {
       'browser-control': (payload) => browserControl.execute(payload as never),
       'fingage-inventory-availability': readFinGageSupportAvailability,
       'fingage-business-context': readFinGageSupportBusinessContext,
+      'fingage-knowledge-context': readFinGageSupportKnowledge,
       'screen-pointer': async (payload) => {
         const p = payload as { type: 'point' | 'hide'; target?: never };
         if (p.type === 'point') return screenPointerService.point(p.target as never);

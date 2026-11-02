@@ -12,6 +12,7 @@ type Availability = IPCChannels['fingage:availabilityLoad']['res'];
 type AvailabilityResult = IPCChannels['fingage:availabilityRead']['res'];
 type BusinessSnapshot = NonNullable<IPCChannels['fingage:businessLoad']['res']['snapshot']>;
 type BusinessScope = { ownerId: string; businessId: string };
+export type FinGageSupportScope = BusinessScope & { accountEmail: string | null };
 
 interface SupportDependencies {
   resolveOwnerId: () => Promise<string>;
@@ -46,7 +47,7 @@ export function createFinGageSupportBusinessContextHandler(
 }
 
 export function createFinGageSupportService(dependencies: SupportDependencies) {
-  const scopes = new Map<string, BusinessScope & { touchedAt: number }>();
+  const scopes = new Map<string, FinGageSupportScope & { touchedAt: number }>();
   const now = dependencies.now ?? Date.now;
 
   async function authorize(sessionId: string) {
@@ -69,13 +70,16 @@ export function createFinGageSupportService(dependencies: SupportDependencies) {
   }
 
   return {
-    async setContext(sessionId: string, businessId: string): Promise<void> {
+    authorizeSession: authorize,
+
+    async setContext(sessionId: string, businessId: string, accountEmail: string | null = null): Promise<void> {
       const { ownerId } = await dependencies.resolveBusinessPath(businessId);
+      const normalizedEmail = accountEmail?.trim().toLowerCase() ?? null;
       const existing = scopes.get(sessionId);
-      if (existing && (existing.ownerId !== ownerId || existing.businessId !== businessId)) {
+      if (existing && (existing.ownerId !== ownerId || existing.businessId !== businessId || existing.accountEmail !== normalizedEmail)) {
         throw new Error('Start a new support session for a different business or account.');
       }
-      scopes.set(sessionId, { ownerId, businessId, touchedAt: now() });
+      scopes.set(sessionId, { ownerId, businessId, accountEmail: normalizedEmail, touchedAt: now() });
     },
 
     async readBusinessContext(sessionId: string, rawInput: unknown) {

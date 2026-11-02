@@ -125,6 +125,20 @@ describe('GoogleClientFactory.getClient', () => {
     expect(a).toBe(b);
   });
 
+  it('does not treat a stale cached Google client as connected after disconnect, even with Microsoft tokens', async () => {
+    storedTokens = { ...storedTokens, expires_at: Math.floor(Date.now() / 1000) + 3600 };
+    const { GoogleClientFactory } = await import('./google-client-factory.js');
+    GoogleClientFactory.clearCache();
+    const cachedClient = await GoogleClientFactory.getClient();
+    expect(cachedClient).not.toBeNull();
+    mockOAuthRepo.read.mockImplementation(async (provider: string) => provider === 'microsoft' ? { tokens: storedTokens } : {});
+    const status = await GoogleClientFactory.getCredentialStatus('https://www.googleapis.com/auth/gmail.modify');
+    expect(status).toEqual({ connected: false, hasRequiredScopes: false, missingScopes: ['https://www.googleapis.com/auth/gmail.modify'] });
+    expect(mockOAuthRepo.read).toHaveBeenLastCalledWith('google');
+    expect(await GoogleClientFactory.getClient()).toBeNull();
+    expect(refreshSpy).not.toHaveBeenCalled();
+  });
+
   it('does not stick an error on transient (429) refresh failure', async () => {
     const { TransientRefreshError } = await import('../auth/google-backend-oauth.js');
     refreshSpy.mockRejectedValueOnce(new TransientRefreshError('refresh failed: 429 Refresh in progress', 429));

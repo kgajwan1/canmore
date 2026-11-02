@@ -30,9 +30,35 @@ describe('native Gmail tools', () => {
     });
 
     it('searches the verified account with a bounded result limit', async () => {
-        await expect(gmailTools.gmail_search_mail.execute({ accountEmail: email.toUpperCase(), query: 'from:supplier@example.com' }, context())).resolves.toEqual({ threads: [] });
+        await expect(gmailTools.gmail_search_mail.execute({ accountEmail: email.toUpperCase(), query: 'from:supplier@example.com' }, context())).resolves.toMatchObject({ threads: [], nextContinuationToken: null, coverage: { status: 'partial', listingExhausted: false } });
         expect(gmail.searchThreads).toHaveBeenCalledExactlyOnceWith('from:supplier@example.com', { limit: 5, expectedAccountEmail: email.toUpperCase(), summaryOnly: true });
         expect(gmailTools.gmail_search_mail.inputSchema.safeParse({ accountEmail: email, query: 'invoice', limit: 11 }).success).toBe(false);
+    });
+
+    it('passes bounded date-range continuations through the shared native provider without a second connector', async () => {
+        const dateRange = { startDate: '2026-01-01', endDate: '2026-02-01' };
+        const coverage = { scope: 'matching_threads' as const, query: 'invoice', dateRange, status: 'partial' as const, listingExhausted: false, pagesFetched: 2, threadsListed: 10, threadsReturned: 10, failedThreads: 0 };
+        vi.mocked(gmail.searchThreads).mockResolvedValue({ threads: [], nextContinuationToken: 'next-opaque-token', coverage });
+        const result = await gmailTools.gmail_search_mail.execute({ accountEmail: email, query: 'invoice', dateRange, limit: 5, continuationToken: 'opaque-token' }, context());
+        expect(gmail.searchThreads).toHaveBeenCalledExactlyOnceWith('invoice', { expectedAccountEmail: email, summaryOnly: true, limit: 5, dateRange, continuationToken: 'opaque-token' });
+        expect(result).toMatchObject({ nextContinuationToken: 'next-opaque-token', coverage });
+    });
+
+    it('validates continuation and UTC date-range bounds at the tool boundary', () => {
+        const schema = gmailTools.gmail_search_mail.inputSchema;
+        const base = { accountEmail: email, query: 'invoice' };
+        expect(schema.safeParse({ ...base, dateRange: { startDate: '2024-01-01', endDate: '2025-01-01' }, continuationToken: 'opaque' }).success).toBe(true);
+        for (const dateRange of [
+            { startDate: '2026-02-29', endDate: '2026-03-02' },
+            { startDate: '2026-02-01', endDate: '2026-01-01' },
+            { startDate: '2026-01-01', endDate: '2026-01-01' },
+            { startDate: '2026-01-01', endDate: '2027-01-03' },
+            { startDate: '2026-01-01' },
+            { startDate: '2026-01-01T00:00:00Z', endDate: '2026-02-01' },
+        ]) expect(schema.safeParse({ ...base, dateRange }).success).toBe(false);
+        expect(schema.safeParse({ ...base, continuationToken: '' }).success).toBe(false);
+        expect(schema.safeParse({ ...base, continuationToken: 'x'.repeat(8193) }).success).toBe(false);
+        expect(schema.safeParse({ ...base, pageToken: 'raw-gmail-token' }).success).toBe(false);
     });
 
     it('reads a fresh thread and preserves provider failures', async () => {
