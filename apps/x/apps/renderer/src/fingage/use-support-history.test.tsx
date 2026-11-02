@@ -142,8 +142,9 @@ describe('useSupportHistory', () => {
     const hook = renderHook(() => useSupportHistory(scopeA));
     await waitFor(() => expect(hook.result.current.loading).toBe(false));
     expect(hook.result.current.storageError).toMatch(/could not be read/);
-    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('Quota exceeded'); });
+    const setItem = vi.spyOn(Object.getPrototypeOf(localStorage), 'setItem').mockImplementation(() => { throw new Error('Quota exceeded'); });
     act(() => hook.result.current.remember('a'));
+    expect(setItem).toHaveBeenCalledWith(SUPPORT_HISTORY_KEY, expect.any(String));
     expect(hook.result.current.sessionId).toBe('a');
     expect(hook.result.current.storageError).toMatch(/could not be saved/);
   });
