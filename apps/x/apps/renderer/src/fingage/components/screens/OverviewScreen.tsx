@@ -307,7 +307,7 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({
                 </div>
                 <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden p-0.5 border border-slate-200/60">
                   <div 
-                    className="h-full bg-slate-800 rounded-full transition-all duration-700 ease-out" 
+                    className="h-full bg-slate-500 rounded-full transition-all duration-700 ease-out"
                     style={{ width: '60%' }}
                   ></div>
                 </div>

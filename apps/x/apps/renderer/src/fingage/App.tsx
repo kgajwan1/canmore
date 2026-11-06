@@ -653,7 +653,7 @@ export default function App() {
   };
 
   return (
-    <div className="fingage-root min-h-screen bg-[#f1f5f9] text-[#1e293b] flex flex-col font-sans selection:bg-indigo-500/20">
+    <div className="fingage-root min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans selection:bg-indigo-500/20">
       {/* Fixed/Sticky utility header; primary navigation lives in the side rail. */}
       <TopNavBar
         activeTab={activeTab}
