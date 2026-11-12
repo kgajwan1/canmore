@@ -53,6 +53,12 @@ async function chooseAction(action: string, name = item.name) {
 describe('Inventory item actions', () => {
   afterEach(cleanup);
 
+  it('does not display a fabricated sales velocity', () => {
+    renderInventory();
+    expect(screen.getByText('Current on-hand quantity')).toBeInTheDocument();
+    expect(screen.queryByText(/\+2\.4% velocity/)).not.toBeInTheDocument();
+  });
+
   it.each([
     ['Add units', 'receive', '3', 13, 3],
     ['Remove units', 'remove', '4', 6, 4],

@@ -14,7 +14,6 @@ import {
   Package, 
   Layers, 
   AlertTriangle, 
-  TrendingUp, 
   Minus, 
   Printer, 
   Coffee, 
@@ -466,12 +465,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           <div className="text-4xl font-bold text-slate-900 my-2 tabular-nums">
             {stats.totalInventoryItems.toLocaleString()}
           </div>
-          <div className="flex items-center gap-2 text-emerald-700 text-xs font-bold mt-2">
-            <span className="bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-              <TrendingUp size={12} />
-              +2.4% velocity
-            </span>
-          </div>
+          <div className="mt-2 text-xs font-semibold text-slate-500">Current on-hand quantity</div>
         </div>
 
         {/* Metric 2: Total SKUs */}

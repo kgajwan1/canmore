@@ -325,6 +325,8 @@ interface RowboatApi {
 
 **Depends on:** Tasks 3 and 4A.
 
+**Priority:** Deferred while Task 8 starts; Task 7 remains in scope for later.
+
 ### 8. Build the Predictive Analytics Foundation
 
 **Goal:** Generate reliable, explainable business insights from FinGage data.
@@ -444,6 +446,9 @@ interface RowboatApi {
 - **2026-10-18:** Use OpenAI transcription and speech APIs for Task 6 push-to-talk; resolve the OpenAI credential in the Electron main process from Rowboat's existing provider configuration. Keep recognized text and replies in the existing Rowboat session.
 - **2026-10-18:** Model availability for one explicitly configured location per business. Treat the existing inventory `inStock` value as on-hand quantity, subtract persisted reserved and committed quantities, and carry the location ID through the validated read contract.
 - **2026-10-18:** Keep availability location/commitment records feature-specific (migration 8 in PostgreSQL, scoped sidecar in local mode), separate from Task 4A's base business records; expose them to the assistant only through the business-scoped read-only tool.
+- **2026-11-01:** Support has no automatic access to the existing knowledge workspace. A user must review and explicitly share an exact note version with a conversation; grants are scope-bound, held in memory, and require renewed review after restart or note changes.
+- **2026-11-01:** Support chat history is device-local: Rowboat sessions remain the source of conversation content, while the native profile stores only scoped session references and the selected chat. Resuming history does not restore knowledge grants or bypass fresh business/Gmail authorization.
+- **2026-11-08:** Defer Task 7 and start Task 8 using the completed Task 4A foundation; Task 7 remains planned for later.
 
 ## Task 4A PR Roadmap (PRs 1–5 Complete; Task 4A Complete)
 
