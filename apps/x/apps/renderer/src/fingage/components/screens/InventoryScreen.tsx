@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { InventoryAvailabilitySettings } from '../InventoryAvailabilitySettings';
+import { SalesForecast } from '../SalesForecast';
 import { 
   Download, 
   Plus, 
@@ -36,6 +37,7 @@ interface InventoryScreenProps {
   alerts: LowStockActionItem[];
   restockOrders: RestockOrder[];
   movementHistory: InventoryMovement[];
+  businessLoaded: boolean;
   availability: IPCChannels['fingage:availabilityLoad']['res'];
   availabilityIssue: string | null;
   onConfigureAvailability: (name: string) => Promise<void>;
@@ -58,6 +60,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   alerts,
   restockOrders,
   movementHistory,
+  businessLoaded,
   availability,
   availabilityIssue,
   onConfigureAvailability,
@@ -242,6 +245,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           </button>
         </div>
       </div>
+
+      <SalesForecast movements={movementHistory} businessLoaded={businessLoaded} />
 
       <InventoryAvailabilitySettings
         key={`${availability.location?.id ?? 'unconfigured'}:${availability.location?.name ?? ''}`}

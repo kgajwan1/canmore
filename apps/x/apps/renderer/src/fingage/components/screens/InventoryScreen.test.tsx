@@ -27,6 +27,7 @@ function renderInventory(overrides: Partial<Props> = {}) {
     alerts: [],
     restockOrders: [],
     movementHistory: [],
+    businessLoaded: true,
     availability: { location: null, commitments: [] },
     availabilityIssue: null,
     onConfigureAvailability: vi.fn().mockResolvedValue(undefined),

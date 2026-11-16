@@ -762,6 +762,7 @@ export default function App() {
               alerts={lowStockActions}
               restockOrders={restockOrders}
               movementHistory={inventoryMovements}
+              businessLoaded={businessLoaded && !persistenceIssue}
               availability={inventoryAvailability}
               availabilityIssue={availabilityIssue}
               onConfigureAvailability={handleConfigureAvailability}

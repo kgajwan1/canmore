@@ -358,6 +358,8 @@ interface RowboatApi {
 
 **Depends on:** Task 4A.
 
+**Implementation progress:** Inventory shows a seven-day estimate of recorded units sold using a 28-day moving average, with evidence and limitations. An optional OpenML benchmark evaluates the same calculation on historical sales amounts; it does not import the dataset into a business or establish business-specific accuracy. Insight persistence, recommendations, and the other Task 8 capabilities remain outstanding. See [FinGage sales forecast](apps/x/docs/fingage-sales-forecast.md).
+
 ### 9. Add Taxation Workflows Safely
 
 **Goal:** Provide useful tax organization and estimates without overstating certainty.
