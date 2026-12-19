@@ -1,410 +1,159 @@
-<a href="https://www.youtube.com/watch?v=5AWoGo-L16I" target="_blank" rel="noopener noreferrer">
-  <img width="1339" height="607" alt="rowboat-github-2" src="assets/readme-dark/hero-video.png" />
-</a>
+# Canmore
 
-<h5 align="center">
+**A business workspace for keeping track of operations, understanding what is happening, and deciding what to do next.**
 
-<h1 align="center">Rowboat</h1>
-<p align="center"><b>Open-source personal AI assistant with built-in docs, whiteboard and email. Works solo or with your team.</b></p>
+Canmore is the customer-facing brand for FinGage, the business platform in this private fork. It brings inventory, income, expenses, payroll records, and business context into one desktop experience. [Rowboat](https://github.com/rowboatlabs/rowboat) provides the underlying assistant, integrations, and Electron runtime.
 
-<p align="center" style="display: flex; justify-content: center; gap: 20px; align-items: center;">
-  <a href="https://trendshift.io/repositories/13609" target="blank">
-    <img src="https://trendshift.io/api/badge/repositories/13609" alt="rowboatlabs/rowboat | Trendshift" width="250" height="55"/>
-  </a>
-</p>
+The long-term direction is a workspace that connects reliable business records with useful, explainable assistance: an owner can check stock, understand upcoming obligations, investigate a customer question, and review a suggested next step without switching between disconnected tools. People remain in control of business changes and external actions.
 
-<p align="center">
-    <a href="https://www.rowboatlabs.com/" target="_blank" rel="noopener">
-    <img alt="Website" src="https://img.shields.io/badge/Website-10b981?labelColor=10b981&logo=window&logoColor=white">
-  </a>
-  <a href="https://discord.gg/wajrgmJQ6b" target="_blank" rel="noopener">
-    <img alt="Discord" src="https://img.shields.io/badge/Discord-5865F2?logo=discord&logoColor=white&labelColor=5865F2">
-  </a>
-  <a href="https://x.com/intent/user?screen_name=rowboatlabshq" target="_blank" rel="noopener">
-    <img alt="Twitter" src="https://img.shields.io/twitter/follow/rowboatlabshq?style=social">
-  </a>
-  <a href="https://www.ycombinator.com" target="_blank" rel="noopener">
-    <img alt="Y Combinator" src="https://img.shields.io/badge/Y%20Combinator-S24-orange">
-  </a>
-</p>
+> **Current state:** Canmore is an evolving product, not a complete accounting, payroll, or tax platform. Some screens use illustrative demo figures. Features described under **Potential capabilities** are ideas or planned work, not promises of availability or delivery dates.
 
-<p align="center">
-  <a href="docs/readme/README.zh-CN.md">简体中文</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.pt.md">Português</a>
-</p>
+## Canmore at a glance
 
-</h5>
+![Canmore financial overview](assets/screenshots/overview.png)
 
-Rowboat indexes your work into a living knowledge graph and uses that to get work done on your machine. It includes work surfaces for collaborating with AI: email client, notes, browser, code mode, meeting note taker, and workspaces for different projects.
-
-
-Download latest for Mac/Windows/Linux: [Download](https://www.rowboatlabs.com/downloads)
-
-<p align="center">
-<a href="https://www.youtube.com/watch?v=et5yQABJ3xI">
-<img width="800" height="450" alt="Rowboat Apps to Code demo" src="apps/x/demo.gif" />
-</a>
-</p>
-
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=et5yQABJ3xI"> Demo - apps to code </a> · <a href="https://www.youtube.com/watch?v=7xTpciZCfpw"> Demo - knowledge graph</a>
-</p>
-
-
-⭐ If you find Rowboat useful, please star the repo. It helps more people find it.
-
----
-## Canmore (FinGage) screenshots
-
-This private fork integrates Canmore (FinGage) into Rowboat’s native Electron app, with burnt-orange accents and charcoal surfaces in dark mode. These screenshots use bundled demo data in an isolated local profile; financial figures are illustrative, not audited statements. See the [FinGage demo guide](docs/fingage-demo-guide.md) for a walkthrough.
-
-### Financial overview
-
-![Canmore financial overview with revenue, liabilities, outstanding invoices, and a cash-flow forecast](assets/screenshots/overview.png)
+The screenshots use bundled demo data in an isolated local profile. Financial figures are illustrative, not audited statements. See the [demo guide](docs/fingage-demo-guide.md) for a walkthrough and limitations.
 
 <details>
-<summary>More screenshots: inventory, income ledger, and reports</summary>
+<summary>More screenshots</summary>
 
 ### Inventory and reorders
 
-![Canmore inventory ledger with SKU barcodes, stock counts, and low-stock reorder requests](assets/screenshots/inventory.png)
+![Canmore inventory ledger with stock counts and reorder requests](assets/screenshots/inventory.png)
 
 ### Income ledger
 
-![Canmore income ledger with demo client invoices, due dates, and payment statuses](assets/screenshots/income-ledger.png)
+![Canmore income ledger with illustrative invoices](assets/screenshots/income-ledger.png)
 
 ### Financial reports
 
-![Canmore illustrative profit-and-loss report with margins and a statement of operations](assets/screenshots/reports.png)
+![Canmore illustrative profit-and-loss report](assets/screenshots/reports.png)
 
 </details>
 
----
-## Overview
+## What Canmore can do today
 
-<table>
-<tr>
-<td width="40%" valign="middle">
-<h3>Brain</h3>
-Rowboat indexes email, meetings, slack and assistant conversations into a living Obsidian-style backlinked knowledge graph.
-</td>
-<td width="60%">
-<img width="1502" height="939" alt="Brain graph screenshot" src="assets/readme-dark/brain.png" />
-</td>
-</tr>
-<tr>
-<td width="40%" valign="middle">
-<h3>Email</h3>
-The built-in email client sorts emails into important and everything else. Rowboat automatically drafts responses for important email using all the work context.
-</td>
-<td width="60%">
-<img width="1512" height="948" alt="Email screenshot" src="assets/readme-dark/email.png" />
-</td>
-</tr>
-<tr>
-<td width="40%" valign="middle">
-<h3>Background agents</h3>
-You can set up background agents that run on events like new email or on schedule like every day at 8am. They can connect to tools, search the web, use the browser and write code using Claude Code or Codex.
-</td>
-<td width="60%">
-<img width="1512" height="951" alt="Background agents screenshot" src="assets/readme-dark/background-agents.png" />
+| Area | Current capability |
+| --- | --- |
+| **Business workspace** | Create and switch between businesses for the active Rowboat user; maintain business profiles and saved records scoped to each business. |
+| **Inventory** | Manage products, scan a barcode or SKU, review and record stock movements, and inspect movement history and low-stock requests. Track reserved and committed quantities for a configured location. |
+| **Reorders** | Save restock requests, create an editable supplier email draft through a connected mail provider, and record receipt of an order. Saving a request does not place an order. |
+| **Income and expenses** | Maintain invoice and bill records and export the active business's saved data. |
+| **Payroll and tax organization** | Keep employee/payroll records and filing-deadline display records. Payroll is a demonstration workflow, not a payment or filing service. |
+| **Support assistant** | Ask questions about the current business and saved records, including stock availability. With a verified Gmail connection, search and read mail, prepare drafts, and review individual sends. Business-record access is read-only. |
+| **Context and voice** | Explicitly review and share selected knowledge notes with a Support conversation. Push-to-talk uses OpenAI transcription and speech services and can answer inventory questions for a configured location. |
+| **Forecasting** | See a seven-day estimate of recorded units sold based on the preceding 28 complete days, when sufficient movement history is available. Demo mode is simulated. [Forecast details and limitations](apps/x/docs/fingage-sales-forecast.md). |
+| **Connections and exports** | Open Rowboat's Connected Accounts and MCP settings. Export inventory, invoices, bills, payroll, and summary data as CSV. Available integrations depend on the runtime and authorization. |
 
-</td>
-</tr>
-<tr>
-<td width="40%" valign="middle">
-<h3>Built-in Browser</h3>
-Rowboat includes a browser that lets you and assistant collaborate on web tasks. Because it's isolated from your main browser, you can log in only to the accounts that you want the assistant to access.
-</td>
-<td width="60%">
-<img width="1512" height="948" alt="Browser screenshot" src="assets/readme-dark/browser.png" />
-</td>
-</tr>
-<tr>
-<td width="40%" valign="middle">
-<h3>Meeting Notes</h3>
-A local meeting note-taker that taps into mic & speaker, produces live transcript and summarizes the meeting in a markdown file and updates the knowledge graph.
-</td>
-<td width="60%">
-<img width="1512" height="947" alt="Meeting notes screenshot" src="assets/readme-dark/meeting-notes.png" />
-</td>
-</tr>
-<tr>
-<td width="40%" valign="middle">
-<h3>Code Mode</h3>
-Code mode lets you spin up parallel coding agents with Claude Code or Codex, and have Rowboat drive them with all the work context where needed.
-</td>
-<td width="60%">
-<img width="1512" height="949" alt="Code mode screenshot" src="assets/readme-dark/code-mode.png" />
-</td>
-</tr>
-<tr>
-<td width="40%" valign="middle">
-<h3>Apps</h3>
-You can build your own work surfaces inside Rowboat — they get access to all the tools and integrations, and you can share them with other people.
-</td>
-<td width="60%">
-<img width="1512" height="949" alt="Apps screenshot" src="assets/readme-dark/apps.png" />
-</td>
-</tr>
-<tr>
-<td width="40%" valign="middle">
-<h3>Integrations</h3>
-Includes one-click integrations to most popular products.
-</td>
-<td width="60%">
-<img width="1512" height="948" alt="Integrations screenshot" src="assets/readme-dark/integrations.png" />
-</td>
-</tr>
+Support conversations are personal and device-local, scoped by business and Gmail account. Shared knowledge notes require explicit review, and access is cleared on restart. Gmail sends require approval for each message. See the [integration contract](FINGAGE_ROWBOAT_INTEGRATION_CONTRACT.md#support-assistant) for the full boundaries.
 
-</table>
+### Important limitations
 
----
+- The profit-and-loss presentation is demo data, not an audited statement; tax figures and deadlines are organizational aids, not tax advice.
+- No direct deposit, bank transfer, automatic tax filing, or external submission is performed. Connector import and review flows are not implemented.
+- Businesses are isolated for the active Rowboat user; shared-account and cross-user business access are not implemented. Local records and Support history do not sync between devices.
+- Exports are data extracts, not backups or official filings. Review the [demo guide](docs/fingage-demo-guide.md) and [business-data guide](apps/x/docs/fingage-business-data.md) before relying on stored data.
 
-## Spaces: the multiplayer part
+## Potential capabilities
 
-Everyone on the team runs their own Rowboat on their own machine, with their own memory of their work and their own model keys. A **Space** is where you come together: a place to talk, share files and whiteboards, and get work done. Type `@rowboat` in a Space and your Rowboat works with your context on your machine, then brings the result back to the room as you.
+These describe the direction Canmore could take beyond its current implementation. They are **not available features** unless specifically identified above; they require design, implementation, and validation.
 
-<table>
-<tr>
-<td width="40%" valign="middle">
-<h3>One Space. All your people. And their assistants.</h3>
-A Space is a channel plus a shared folder. Messages, threads, DMs, reactions, polls, scheduled messages, and <code>@mentions</code> on one side; markdown files rendered as a wiki, uploads, and whiteboards on the other. Conversations, ideas, knowledge and the work itself, finally in the same place.
-</td>
-<td width="60%">
-<img alt="A Space: the Referral Program channel with a shared whiteboard and three teammates' cursors" src="assets/readme-spaces/spaces-room.jpg" />
-</td>
-</tr>
-<tr>
-<td width="40%" valign="middle">
-<h3>Ask your own Rowboat</h3>
-<code>@rowboat what is missing?</code> wakes <b>your</b> Rowboat on <b>your</b> machine. It gathers context from your Brain, email, meetings and notes, none of which ever leave your computer, and posts the answer back to the Space as "You (via Rowboat)". Every teammate gets the same: their own agent, their own context, one shared room.
-</td>
-<td width="60%">
-<img alt="John asks @rowboat what is missing; John's Rowboat answers and adds a safeguard to the shared board" src="assets/readme-spaces/spaces-ask-your-own.jpg" />
-</td>
-</tr>
-<tr>
-<td width="40%" valign="middle">
-<h3>Make something together</h3>
-Draw on a shared whiteboard with live cursors. Write docs as markdown with full history, diffs and restore. Open decks and documents in place. Agents use the very same files: an agent's edit lands on everyone's canvas within one event round-trip, and concurrent edits merge line by line instead of overwriting each other.
-</td>
-<td width="60%">
-<img alt="Sarah asks @rowboat to turn the board into a proposal; Sarah's Rowboat creates the Referral proposal file" src="assets/readme-spaces/spaces-idea-to-proposal.jpg" />
-</td>
-</tr>
-<tr>
-<td width="40%" valign="middle">
-<h3>From review to result</h3>
-<code>@rowboat implement the proposal</code> hands the work to Claude Code or Codex on that teammate's machine, with the Space's files as context. The changes come back to the thread ready for review.
-</td>
-<td width="60%">
-<img alt="Sam asks @rowboat to implement the proposal; Sam's Rowboat reports the safeguard implemented with changes ready for review" src="assets/readme-spaces/spaces-review-to-result.jpg" />
-</td>
-</tr>
-</table>
+### Connected business data
 
-### How it fits together
+- Review and approve imports from connected email, calendar, accounting, commerce, and other services, with clear source and freshness information.
+- Bring customer, supplier, purchase, and transaction context together without silently turning external content into business records.
+- Support more than one connected mail provider with explicit account selection.
 
-Each person's Rowboat is a full local assistant. The Space lives on a small server called **Harbor**. The only thing that crosses the line between the two is what you (or your agent, acting as you) chose to post.
+### Better inventory and purchasing
+
+- Extend availability across multiple locations and help identify stockout risks, sales velocity, seasonal demand, and reorder points.
+- Prepare supplier orders or browser carts from reviewed restock needs, while requiring confirmation before a purchase or payment.
+- Use voice to initiate a purchasing workflow with a visible review of the supplier, item, quantity, and action.
+
+### Explainable financial insights
+
+- Move beyond the current units-sold estimate toward cash-flow projections, invoice payment risk, unusual expense changes, and other evidence-backed insights.
+- Show the calculation period, assumptions, evidence, and model version; distinguish estimates from recorded facts.
+- Let users review, dismiss, or act on recommendations and retain an insight history. The assistant could explain calculations and add authorized context, rather than inventing numeric forecasts from chat alone.
+
+### Tax and accountant workflows
+
+- Add jurisdiction and tax-year profiles, expense categorization, sales-tax tracking, estimates, and missing-receipt identification.
+- Prepare accountant-ready exports and evaluate specialist tax integrations. Any future filing or external submission would require explicit review and approval.
+
+### A more capable assistant
+
+- Provide selected-record and date-range context, alongside the screen and business context already supplied to Support.
+- Help users investigate questions across approved business data, explicitly shared notes, and connected sources while identifying where information came from.
+- Explore approval-gated workflows for proposed actions; keep business changes and external sends under user control.
+
+The [integration plan](FINGAGE_ROWBOAT_INTEGRATION_PLAN.md) describes the detailed work, dependencies, and outstanding decisions. Potential capabilities above are not a committed roadmap.
+
+## How it fits together
+
+Canmore owns the business-facing interface and domain records. Rowboat supplies the assistant runtime, connected-account and MCP flows, and privileged Electron services. The integrated app uses a single Electron renderer and typed preload APIs; it does not embed a separate app in an iframe.
 
 ```mermaid
 flowchart LR
-  subgraph J["John's machine"]
-    JR["John's Rowboat<br/>Brain · email · notes · code"]
-  end
-  subgraph S["Sarah's machine"]
-    SR["Sarah's Rowboat<br/>Brain · email · notes · code"]
-  end
-  subgraph M["Sam's machine"]
-    MR["Sam's Rowboat<br/>Brain · email · notes · code"]
-  end
-  H[("Harbor<br/>the Space: messages, files, whiteboards")]
-  JR <-- "only what gets posted" --> H
-  SR <--> H
-  MR <--> H
+  User --> Canmore["Canmore / FinGage UI"]
+  Canmore --> API["Typed preload API"]
+  API --> Business["Business records and analytics"]
+  API --> Rowboat["Rowboat runtime and Electron services"]
+  Business --> Storage["Local files or PostgreSQL"]
+  Rowboat --> Services["Authorized models and connected services"]
 ```
 
-Harbor has one core and three doors: HTTP, a live WebSocket, and an MCP server. Rowboat's own agent gets **no privileged path**. It reaches the Space through the same MCP door any other agent would use, so anything Rowboat can do in a Space, your own agent can do too (see [Bring any agent](#bring-any-agent-to-a-space)).
+Business records are the source of truth for business workflows. External sources provide context, not automatic imports. Model providers and connected services receive data needed for the requested operation; reviewing a note before sharing it with Support is especially important. See the [integration contract](FINGAGE_ROWBOAT_INTEGRATION_CONTRACT.md) for data ownership, approvals, and error behavior.
 
-### What the room sees
+## Run the integrated desktop app
 
-When you address your Rowboat in a thread, the whole room saw the ask, so the receipt is a reaction on your message, not a stream of chatter:
-
-| Reaction | Meaning |
-|---|---|
-| 👀 | Your Rowboat picked it up and is working. The room also sees a live "Rowboat is working" chip. |
-| ✅ | Done. When the outcome speaks for itself (a file edited, a thread titled, a message pinned), that is all you get. A reply is posted only when the ask wanted an answer. |
-| ❗ | It needs you: a decision, a confirmation, or something it could only explain with private detail. It asks in your own chat, which only you can see, never in the room. |
-
-Everything an agent writes is attributed to its person, "Name (via Rowboat)", and stays in history like any other message.
-
-### Privacy rules your Rowboat follows in a Space
-
-Everything it posts lands in front of the team. Everything it reads might be private to you. So:
-
-- **Read only what the task needs.** "Message Harsh" needs a member id, not the HR directory.
-- **Answer only what was asked.** What it saw in your files, DMs, email or notes along the way does not go into the reply.
-- **Private crosses to shared only on request, and as a summary.** "Add my meeting notes to the roadmap" writes what the room needs from them, never the notes themselves. It never pastes emails, chats or DM content into a Space.
-- **A receipt says what it did, not what it read.**
-
-### Get a Space
-
-- **Create a server.** In the app, open Spaces and choose *Create a server*. Sign in with your Rowboat account (Google or Microsoft) and you get a hosted server with your first Space. Add teammates with *Copy invite link*.
-- **Join a server.** Paste the invite link someone sent you. Invites bind your sign-in to a membership; a server can restrict joins to an email domain.
-- **Self-host.** Harbor is open source and lives in this repo. See [Run your own Harbor](#run-your-own-harbor).
-
-You can belong to several servers at once, and a server can be just you: your notes to self live in a one-member DM.
-
----
-
-## Installation
-
-**Download latest for Mac/Windows/Linux:** [Download](https://www.rowboatlabs.com/downloads)
-
-**All release files:**   https://github.com/rowboatlabs/rowboat/releases/latest
-
-### Google setup
-To connect Google services (Gmail, Calendar, and Drive), follow [Google setup](https://github.com/rowboatlabs/rowboat/blob/main/google-setup.md).
-
-### Voice input
-To enable voice input and voice notes (optional), add a Deepgram API key in `~/.rowboat/config/deepgram.json`
-
-### Voice output
-
-To enable voice output (optional), add an ElevenLabs API key in `~/.rowboat/config/elevenlabs.json`
-
-### Web search
-
-To use Exa research search (optional), add the Exa API key in `~/.rowboat/config/exa-search.json`
-
-### External tools
-
-To enable external tools (optional), you can add any MCP server or use Composio tools by adding an API key in `~/.rowboat/config/composio.json`
-
-All API key files use the same format:
-```
-{
-  "apiKey": "<key>"
-}
-```
-
-
-## How it’s different
-
-Most AI tools reconstruct context on demand by searching transcripts or documents.
-
-Rowboat maintains **long-lived knowledge** instead:
-- context accumulates over time
-- relationships are explicit and inspectable
-- notes are editable by you, not hidden inside a model
-- everything lives on your machine as plain Markdown
-
-The result is memory that compounds, rather than retrieval that starts cold every time.
-
-## Bring your own model
-
-Rowboat works with the model setup you prefer:
-- **Local models** via Ollama or LM Studio
-- **Hosted models** (bring your own API key/provider)
-- Swap models anytime — your data stays in your local Markdown vault
-
-## Extend Rowboat with tools (MCP)
-
-Rowboat can connect to external tools and services via **Model Context Protocol (MCP)**.
-That means you can plug in (for example) search, databases, CRMs, support tools, and automations - or your own internal tools.
-
-Examples: Exa (web search), Twitter/X, ElevenLabs (voice), Slack, Linear/Jira, GitHub, and more.
-
-### Example: Parallel web search
-
-[Parallel Search MCP](https://docs.parallel.ai/integrations/mcp/search-mcp) provides `web_search` and `web_fetch` for public web search and page extraction without a Parallel account or API key. Free access is rate limited.
-
-Open **Settings → MCP Servers**, add the `parallel` entry to your existing `mcpServers` object, and click **Save**. Keep any other server entries. If no servers are configured, use:
-
-```json
-{
-  "mcpServers": {
-    "parallel": {
-      "url": "https://search.parallel.ai/mcp"
-    }
-  }
-}
-```
-
-This connects through Rowboat's existing Streamable HTTP client. Ask Rowboat to list the tools on the `parallel` server, then try: "Use Parallel to find the official MCP documentation."
-
-Once configured, Rowboat can invoke these tools during its work, subject to your MCP tool permissions. Queries, requested URLs, and any supplied objectives or context are sent to Parallel. This setup leaves Exa and other configured providers unchanged. To remove it, delete the `parallel` entry in **Settings → MCP Servers** and save.
-
-## Local-first by design
-
-- All personal data is stored locally as plain Markdown
-- No proprietary formats or hosted lock-in
-- You can inspect, edit, back up, or delete everything at any time
-
----
-
-## Build the desktop package
-
-Use Node 22 or 24 for Electron packaging. The packaging hook rejects other versions before building; Node 26 can exit during Electron ZIP extraction without producing an app.
+**Prerequisites:** Git, Node.js 22 or 24, and pnpm 10.20.0. The two workspaces use linked dependencies, so build Harbor before installing the desktop workspace.
 
 ```bash
-cd apps/harbor && pnpm install --frozen-lockfile && pnpm -r build
-cd ../x && pnpm install --frozen-lockfile
-cd apps/main && npm run package
+git clone https://github.com/kgajwan1/rowboat-private.git
+cd rowboat-private
+cd apps/harbor
+pnpm install --frozen-lockfile
+pnpm -r build
+cd ../x
+pnpm install --frozen-lockfile
+npm run dev
+```
+
+Access to the private repository is required. The app runs through the native Electron workspace. The root Vite app is a standalone prototype, not the integrated Canmore runtime.
+
+### Storage and optional services
+
+- **Local storage:** Without `FINGAGE_DATABASE_URL`, business records use per-business files under Electron's `userData/fingage-business` directory. Back up this directory with the app closed.
+- **PostgreSQL:** Configure `FINGAGE_DATABASE_URL` in `apps/x/apps/main/.env` using a runtime credential. Database migrations are a separate deployment operation and TLS verification is required. Follow the [business-data guide](apps/x/docs/fingage-business-data.md) for setup, migrations, access, and recovery; never commit credentials.
+- **Assistant and integrations:** Configure the desired model and connected services in Rowboat settings. Google connection setup is documented in [Google setup](google-setup.md). Voice Support requires an OpenAI provider and API key; Gmail features require a verified connection and the necessary scopes.
+
+A configured database failure is shown rather than silently switching to local storage. Check the storage notice before relying on changes.
+
+### Test and package
+
+From `apps/x`, `npm test` runs the workspace tests and `npm run typecheck` runs the workspace type checks. The demo guide includes a [manual QA checklist](docs/fingage-demo-guide.md#demo-qa-checklist).
+
+For a desktop package, after installing and building the workspaces above, run from the repository root:
+
+```bash
+cd apps/x/apps/main
+npm run package
 ```
 
 The unpacked application is written under `apps/x/apps/main/out/`. For an unsigned local build, set `ROWBOAT_SKIP_CODE_SIGNING=1` when running the package command.
 
-## Run your own Harbor
+## Repository guide
 
-Harbor is the Spaces server. It is open source, in this repo at [`apps/harbor`](apps/harbor), and it is what Rowboat's hosted servers run. One process serves one org or many, on top of Postgres.
+| Path | Purpose |
+| --- | --- |
+| [`apps/x/apps/renderer/src/fingage`](apps/x/apps/renderer/src/fingage) | Canmore interface and business screens |
+| [`apps/x`](apps/x) | Electron app, Rowboat runtime, and related packages |
+| [`apps/harbor`](apps/harbor) | Harbor Spaces server and protocol |
+| [`src`](src) | Standalone FinGage prototype; not the integrated desktop app |
+| [Demo guide](docs/fingage-demo-guide.md) | Walkthrough, backup guidance, and known limitations |
+| [Business-data guide](apps/x/docs/fingage-business-data.md) | Persistence, migrations, Support access, and recovery |
+| [Integration contract](FINGAGE_ROWBOAT_INTEGRATION_CONTRACT.md) | Architecture, data boundaries, and approvals |
+| [Integration plan](FINGAGE_ROWBOAT_INTEGRATION_PLAN.md) | Implementation details and potential next steps |
 
-**Try it locally in a minute.** The dev entry boots a seeded single-org Harbor (a small team and a "Roadboard" space) in memory on port 4272, with dev tokens instead of real sign-in:
-
-```bash
-cd apps/harbor
-pnpm install && pnpm build
-cd packages/server && pnpm dev
-```
-
-In the app, open the Spaces dialog, choose *Add a dev server*, and point it at `http://localhost:4272` with one of the seeded member ids. Or talk to it directly: every route in `/v1/*`, the live stream at `/v1/live`, and the agent door at `/mcp`. Set `DATABASE_URL` to make it durable.
-
-**Deploy it for a team.** The [Dockerfile](apps/harbor/Dockerfile) builds the deployment image. Orgs are served by hostname under your apex domain (`<slug>.<APEX_DOMAIN>`), sign-in is OpenID Connect against an issuer you pin, and new members only ever arrive by accepting an invite.
-
-| Variable | What it does |
-|---|---|
-| `HARBOR_MODE=deployment` | Multi-org mode: resolve the org from the request host. |
-| `DATABASE_URL` | Postgres. Schema is a versioned, append-only migration ladder. |
-| `APEX_DOMAIN` | Orgs live at `<slug>.<APEX_DOMAIN>`; the apex itself serves create-org and my-orgs. |
-| `AUTH_ISSUER` | The OIDC issuer whose tokens are trusted (JWKS-verified). Without it Harbor falls back to dev tokens, which must never be exposed publicly. |
-| `AUTH_PUBLISHABLE_KEY` | Enables the login/consent page (social sign-in only; Harbor never sees a credential). |
-| `HARBOR_ALLOWED_DOMAINS` | Comma-separated email domains allowed to accept invites (single-org mode). |
-| `BLOBS_DIR` or `BLOBS_S3_BUCKET` | Where uploads go: local disk, or any S3-compatible bucket (`BLOBS_S3_ENDPOINT`, `BLOBS_S3_REGION`). |
-| `PORT` | Defaults to 4272. |
-
-The wire contract between Harbor and everything that talks to it is the `@rowboat/spaces-protocol` package; [`apps/harbor/CONTRACT.md`](apps/harbor/CONTRACT.md) is its narrative, including the merge semantics, the invite ceremony, and what is deliberately still v0. Expect breaking changes while we dogfood.
-
-## Bring any agent to a Space
-
-Every org exposes an MCP server at `https://<org address>/mcp` (streamable HTTP). It is the exact surface Rowboat's own agent uses: read and post messages, react, open DMs, create and manage threads, read files, propose changes with a base version, upload attachments, search, catch up on activity, mint invites. Whatever connects authenticates as a member and everything it does is attributed to that member, "Name (via <agent name>)".
-
-With Claude Code, for example:
-
-```bash
-claude mcp add --transport http my-team https://<org address>/mcp
-```
-
-Harbor publishes OAuth protected-resource metadata, so any MCP client that speaks OAuth 2.1 finds the sign-in flow on its own. Sign in as yourself and the agent works as you; sign in as a member you created for it and it has a seat of its own.
-
-
-## What's in this repo
-
-- [`apps/x`](apps/x): the desktop app (Electron), the headless `rowboat-server`, and a Spaces-only mobile client
-- [`apps/harbor`](apps/harbor): the Spaces server and the `@rowboat/spaces-protocol` contract
-
----
-
-<div align="center">
-
-[Discord](https://discord.gg/wajrgmJQ6b) · [Twitter](https://x.com/intent/user?screen_name=rowboatlabshq)
-</div>
+For upstream Rowboat capabilities and downloads, see the [Rowboat project](https://github.com/rowboatlabs/rowboat). Upstream releases are not Canmore builds. This repository is licensed under [Apache 2.0](LICENSE).
